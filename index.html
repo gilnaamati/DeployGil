@@ -1,0 +1,2075 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: arcade cabinet, 2011 Flash game, rebuilt faithfully
+   IDEA: two bases on a circuit board, blue vs red, metal shutter curtains
+   PICTURE: the game canvas itself; on phones it sits between a fire/deploy pad and a joystick, like a handheld
+   COLOUR and TYPE: black field, cyan vs red, brushed metal, gold UI; Black Ops One + Rajdhani
+   LAYOUT: 800x596 stage scaled to fit; touch: [buttons | stage | joystick] in landscape */
+html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavior:none}
+body{font-family:Rajdhani,system-ui,sans-serif;color:#cfe;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#app{box-sizing:border-box;width:100vw;height:100vh;height:100dvh;display:flex;align-items:center;justify-content:center;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#wrap{position:relative;flex:none;width:800px;height:596px}
+canvas{display:block;width:100%;height:100%;outline:none;cursor:default;touch-action:none}
+.pad{display:none}
+body.touch{touch-action:none}
+body.touch.popen{touch-action:auto}
+body.popen #params,body.popen .pbody{touch-action:pan-y}
+body.touch .pad{display:flex;flex:1 1 0;align-self:stretch;flex-direction:column;align-items:center;justify-content:center;touch-action:none;position:relative}
+/* left pad: every pixel is a button */
+body.touch #left{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(48px,.55fr) minmax(0,.8fr) minmax(0,1.6fr);
+  grid-template-areas:"pause params" "auto deploy" "fire deploy";gap:3px;padding:0;align-items:stretch;justify-items:stretch}
+body.touch.swap #left{grid-template-areas:"params pause" "deploy auto" "deploy fire"}
+#bPause{grid-area:pause}#bParams{grid-area:params}#bAuto{grid-area:auto}#bDeploy{grid-area:deploy}#bFire{grid-area:fire}
+.mbtn,.tbtn{box-sizing:border-box;margin:0;border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+  color:#e8b54a;background:linear-gradient(#232a33,#0d1117);border:2px solid #e8b54a;touch-action:none;line-height:1.05;-webkit-user-select:none;user-select:none}
+.mbtn{font:700 calc(var(--pw,150px) * .095) Rajdhani,sans-serif;letter-spacing:0;padding:2px;min-width:0;overflow:hidden;white-space:nowrap}
+#bParams{font-size:min(calc(var(--pw,150px) * .095),calc((var(--pw,150px) / 2 - 10px) / 6.6))}
+.tbtn{min-width:0;overflow:hidden}
+.tbtn{font:calc(var(--pw,150px) * .092) "Black Ops One",sans-serif}
+.tbtn small{display:block;font:700 calc(var(--pw,150px) * .075) Rajdhani,sans-serif;color:#b9a;margin-top:3px}
+.tbtn.on,.mbtn:active{background:#e8b54a;color:#111}
+.tbtn.on small{color:#333}
+#bFire{border-color:#ff6a5a;background:linear-gradient(to top,rgba(255,70,70,.55) var(--cp,0%),transparent var(--cp,0%)),linear-gradient(#2a2226,#120d0f)}
+#bFire.on{background:linear-gradient(to top,rgba(255,255,255,.6) var(--cp,0%),#ff4646 var(--cp,0%));color:#111}
+#bFire.laser{color:#fff;text-shadow:0 0 10px #ff4646}
+#bAuto{font-size:calc(var(--pw,150px) * .085)}
+#bAuto.sel{background:#ff4646;border-color:#ffb0a0;color:#fff}
+#bAuto.sel small{color:#ffe}
+#right .mbtn{position:absolute;top:0;right:0;left:0;height:clamp(48px,14vh,64px)}
+#joyHome{width:min(80%,150px);aspect-ratio:1;border-radius:50%;border:2px dashed rgba(232,181,74,.45);display:grid;place-items:center;font:700 13px Rajdhani,sans-serif;color:#7d8a96;text-align:center;line-height:1.2}
+#joyBase{position:fixed;display:none;pointer-events:none;border-radius:50%;border:3px solid rgba(232,181,74,.9);
+  background:radial-gradient(circle,rgba(56,182,255,.12),rgba(10,12,16,.55) 70%);z-index:4;transform:translate(-50%,-50%);box-shadow:0 0 0 3px rgba(0,0,0,.5)}
+#joyKnob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ffd98a,#e8b54a 55%,#7a5a1c);box-shadow:0 3px 8px rgba(0,0,0,.6)}
+.plabel{font:700 11px Rajdhani,sans-serif;color:#7d8a96;letter-spacing:.05em}
+#rotate{display:none;position:fixed;inset:0;z-index:9;background:#000;color:#e8b54a;flex-direction:column;align-items:center;justify-content:center;gap:16px;font:22px "Black Ops One",sans-serif;text-align:center;padding:24px}
+#rotate svg{width:90px;height:90px}
+/* portrait mode: stage on top, finger zone below */
+#pzone{display:none}
+#watchBar{display:none;position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;gap:5px;align-items:center;justify-content:center;max-width:calc(100vw - 12px);box-sizing:border-box;
+  background:rgba(10,13,18,.88);border:1px solid #e8b54a;border-radius:10px;padding:6px 8px;font:700 14px Rajdhani,sans-serif;color:#e8b54a;white-space:nowrap}
+body.watching #watchBar{display:flex}
+#watchBar button{font:700 16px Rajdhani,sans-serif;min-width:40px;padding:0 4px;min-height:44px;border-radius:7px;border:1px solid #5a4a26;background:#1b2028;color:#e8b54a;cursor:pointer}
+#watchBar button.on{background:#e8b54a;color:#111}
+#wInfo{display:block;font-size:11px;min-width:0;overflow:hidden;line-height:1.15;color:#cfd8e0;padding:0 4px;text-align:center}
+body.watching #pHint,body.watching #pLaser,body.watching .pad{visibility:hidden}
+body.portrait #app{flex-direction:column;justify-content:flex-start}
+body.portrait .pad{display:none!important}
+body.portrait #pzone{display:block;position:relative;flex:1 1 0;align-self:stretch;min-height:0;touch-action:none;
+  background:radial-gradient(ellipse at 50% 60%,rgba(232,181,74,.08),transparent 70%)}
+#ptop{display:none}
+body.portrait.playing #ptop{display:flex;justify-content:space-between;align-self:stretch;flex:0 0 auto;height:var(--ptop,46px);padding:2px 4px;box-sizing:border-box}
+#ptop .mbtn{position:static;width:32%;height:100%;font-size:15px}
+#pHint{position:absolute;left:0;right:0;top:50%;transform:translateY(-30%);text-align:center;font:700 15px Rajdhani,sans-serif;color:#8e9aa6;padding:0 32%;pointer-events:none;line-height:1.25}
+#pHint b{display:block;font:18px "Black Ops One",sans-serif;color:#e8b54a;margin-bottom:4px}
+#pHint.ready b{color:#ff6a5a}
+#pLaser{position:absolute;right:0;bottom:0;width:30%;height:58%;display:none;font-size:18px;border-color:#ff6a5a;
+  background:linear-gradient(to top,rgba(255,70,70,.55) var(--cp,0%),transparent var(--cp,0%)),linear-gradient(#2a2226,#120d0f)}
+body.portrait.tapdeploy.playing #pLaser{display:flex}
+body.portrait:not(.playing) #pPause,body.portrait:not(.playing) #pParams{display:none}
+/* parameters screen */
+#params{position:fixed;inset:0;z-index:8;background:rgba(5,7,10,.97);display:flex;flex-direction:column;color:#dfe8ee;font:600 15px Rajdhani,sans-serif;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);touch-action:pan-y;-webkit-user-select:none;user-select:none}
+#params[hidden]{display:none}
+@media (max-width:900px){.ph h2{display:none}}
+.ph{display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:2px solid #e8b54a}
+.ph h2{flex:none;margin:0;font:19px "Black Ops One",sans-serif;color:#e8b54a;white-space:nowrap}
+.ptabs{display:flex;gap:6px;overflow-x:auto;flex:1;min-width:0;scrollbar-width:none;touch-action:pan-x}
+.ptabs::-webkit-scrollbar{display:none}
+.ptabs button,.pb{flex:none;font:700 17px Rajdhani,sans-serif;color:#e8b54a;background:#10141a;border:2px solid #e8b54a;border-radius:6px;padding:8px 16px;min-height:50px}
+.ptabs button[aria-selected=true],.pb.main{background:#e8b54a;color:#111}
+body:not(.touch) .ptabs{flex-wrap:wrap;overflow:visible;gap:4px}
+body:not(.touch) .ptabs button,body:not(.touch) .pb{font-size:12.5px;padding:3px 7px;min-height:28px;border-width:1.5px}
+body:not(.touch) .ph{padding:6px 10px}
+.pbody{flex:1;overflow-y:auto;padding:4px 16px 24px;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+.pbody h3{font:16px "Black Ops One",sans-serif;color:#e8b54a;margin:14px 0 4px}
+.prow{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1.5fr) 92px;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+.prow.b,.prow.s{grid-template-columns:minmax(0,1fr) auto}
+.prow small,.pnote{display:block;color:#8a97a3;font-weight:600;font-size:13px;line-height:1.25}
+.pwarn{color:#ffb36a;margin:10px 0}
+#params input[type=range]{width:100%;accent-color:#e8b54a;height:40px;touch-action:none}
+#params input[type=number],#params select{background:#10141a;color:#fff;border:1px solid #3a4450;border-radius:6px;font:600 16px Rajdhani,sans-serif;padding:4px 6px;width:100%;box-sizing:border-box;min-height:46px}
+#params select{width:auto;max-width:62vw}
+#params input[type=checkbox]{width:36px;height:36px;accent-color:#e8b54a}
+#params input:disabled{opacity:.4}
+.pt{border-collapse:collapse;width:100%;margin-top:6px}
+.pt th{color:#e8b54a;font:15px "Black Ops One",sans-serif;text-align:center;padding:6px 4px}
+.pt td{padding:4px;border-bottom:1px solid rgba(255,255,255,.07)}
+.pt td:first-child{width:38%}
+.pf{display:flex;gap:8px;padding:8px 10px;border-top:1px solid #2a3038;align-items:center;flex-wrap:wrap}
+.pf .grow{flex:1}
+.pbtns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.pbtns .pb{font-size:15px;padding:6px 12px;min-height:44px}
+body:not(.touch) .pbtns .pb{font-size:13px;padding:4px 9px;min-height:30px}
+#params input[type=text],#params textarea{background:#10141a;color:#fff;border:1px solid #3a4450;border-radius:6px;font:600 16px Rajdhani,sans-serif;padding:6px 8px;box-sizing:border-box;-webkit-user-select:text;user-select:text}
+#params input[type=text]{min-height:46px;width:min(260px,52vw)}
+#params textarea{width:100%;min-height:150px;font:12px ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+.setmsg{color:#9fe0a8;min-height:1.2em}.setmsg.err{color:#ff8a7a}
+.setbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 2px;color:#8a97a3;font-size:14px}
+.setbar b{color:#e8b54a}
+</style>
+</style>
+</head>
+</head>
+<body>
+<div id="app">
+  <div class="pad" id="left">
+    <button class="mbtn" id="bPause" type="button">PAUSE</button>
+    <button class="mbtn" id="bParams" type="button">PARAMETERS</button>
+    <div class="tbtn" id="bAuto">AUTO FIRE<small>OFF</small></div>
+    <div class="tbtn" id="bDeploy">DEPLOY</div>
+    <div class="tbtn" id="bFire"><div>FIRE<small>hold</small></div></div>
+  </div>
+  <div id="ptop"><button class="mbtn" id="pPause" type="button">PAUSE</button><button class="mbtn" id="pParams" type="button">PARAMETERS</button></div>
+  <div id="wrap"><canvas id="c" width="800" height="596" tabindex="0" aria-label="DEPLOY! game"></canvas></div>
+  <div class="pad" id="right">
+    <button class="mbtn" id="bFull" type="button">FULL SCREEN</button>
+    <div id="joyHome">MOVE<br>touch &amp; drag</div>
+  </div>
+<div id="pzone">
+  <div id="pHint"></div>
+  <div class="tbtn" id="pLaser">LASER<small>0 / 5</small></div>
+</div>
+</div>
+<div id="watchBar"><button type="button" data-sp="1">×1</button><button type="button" data-sp="2">×2</button><button type="button" data-sp="3">×3</button><button type="button" data-sp="5">×5</button><span id="wInfo"></span><button type="button" id="wMenu">MENU</button></div>
+<div id="joyBase"><div id="joyKnob"></div></div>
+<div id="params" hidden role="dialog" aria-label="Parameters">
+  <div class="ph"><h2>PARAMETERS</h2><div class="ptabs" id="ptabs" role="tablist"></div><button class="pb main" id="pclose" type="button">CLOSE</button></div>
+  <div class="pbody" id="pbody"></div>
+  <div class="pf"><span class="grow pnote" id="pfoot"></span><button class="pb" id="preset" type="button">Reset this tab</button><button class="pb" id="presetAll" type="button">Reset everything</button></div>
+</div>
+<div id="rotate" style="display:none"><svg viewBox="0 0 100 100" fill="none" stroke="#e8b54a" stroke-width="5"><rect x="30" y="12" width="40" height="70" rx="6"/><path d="M20 88 a40 40 0 0 0 60 0" /><path d="M74 80 l7 8 -10 2"/></svg><span id="rotMsg">Turn your phone sideways</span><span id="rotSub" style="font:600 15px Rajdhani,sans-serif;color:#9ab">This game was started in landscape</span></div>
+<script>
+{
+'use strict';
+// ===== Constants (straight from the original config.xml / ActionScript) =====
+let W=800,H=596,F=48,ROWS=10,COLS=16;const SQ=50,DT=1/30;   // SQ is the logical square size; the stage is scaled to fit the screen
+let uiK=1,uiX=0,uiY=0,UIW=800,UIH=596,PLAYING=false,PORTRAIT_GAME=false;    // menus are laid out on an 800x596 board scaled into the stage
+const TURRET=0,HEAVY=1,LIGHT=2,MAIN=3;
+const PRE=0,DEPLOYING=1,DEPLOYED=2,READY=3;
+const C={
+  ship:{radius:40,interval:.35,dmg:140,range:0,shotSpeed:400,crash:600,crashCore:600,udShot:1,udCrash:1,udLaser:1,hp:1000,respawn:2,turretLen:16,score:4,
+        laser:[{load:4,w:5,dmg:12,dur:1.5},{load:8,w:7,dmg:16,dur:2}]},
+  // firing: each turret / ship waits a random time between waitMin and waitMax between shots
+  turret:[{score:3,hp:2500,waitMin:.325,waitMax:.375,range:200,shotSpeed:600,len:35,dmg:52.5,gfx:6,ud:1},
+          {score:5,hp:1750,waitMin:.377,waitMax:.435,range:200,shotSpeed:600,len:46,dmg:84,gfx:7,ud:1},
+          {score:7,hp:2000,waitMin:1.17,waitMax:1.35,range:225,shotSpeed:400,len:54,dmg:490,gfx:8,ud:1}],
+  light:[{score:3,hp:1000,waitMin:1.235,waitMax:1.425,range:300,shotSpeed:500,dmg:140,gfx:2,uScore:1,uSpeed:350,crash:400,uHp:10,udShot:1,udCrash:1},
+         {score:5,hp:1250,waitMin:1.04,waitMax:1.2,range:300,shotSpeed:550,dmg:210,gfx:3,uScore:2,uSpeed:250,crash:600,uHp:20,udShot:1,udCrash:1},
+         {score:7,hp:1500,waitMin:.715,waitMax:.825,range:300,shotSpeed:500,dmg:280,gfx:4,uScore:4,uSpeed:300,crash:800,uHp:30,udShot:1,udCrash:1}],
+  heavy:[{score:3,hp:1000,waitMin:.39,waitMax:.45,range:170,shotSpeed:500,dmg:105,len:20,uScore:2,uSpeed:75,crash:400,uHp:400,gfx:6,udShot:1,udCrash:1},
+         {score:5,hp:1250,waitMin:.65,waitMax:.75,range:220,shotSpeed:600,dmg:140,len:23,uScore:4,uSpeed:50,crash:500,uHp:700,gfx:7,udShot:1,udCrash:1},
+         {score:7,hp:1500,waitMin:.65,waitMax:.75,range:300,shotSpeed:400,dmg:210,len:26,uScore:6,uSpeed:30,crash:400,uHp:1000,gfx:8,udShot:1,udCrash:1}],
+  unitRadius:25,rotSpeed:10,fluct:20,deployTimeout:20,initialScore:30,maxDiamonds:40,diamondSpeed:250,
+  lightInterval:6.5,heavyInterval:13,cost:5,buildTime:.3,crashRange:99999,
+  hits:{small:7,big:15},   // mothership shots that must hit to charge the laser / mega laser (portrait rules)
+  coreTurret:1,   // share of turret damage that reaches a reactor
+  coreShip:1,     // mothership shot/laser damage multiplier against reactors
+  coreCrash:1,    // share of light/heavy ship crash damage that reaches a reactor
+  // reactor: shield (recharges after `delay` s without hits) -> armour (never recharges) -> core.
+  // A hit on the bare core explodes it with chance damage / stability (at most maxChance). stability 0 = dies when the armour is gone.
+  reactor:{shield:0,regen:100,delay:3,armor:7500,stability:0,maxChance:.75,grace:0},
+  // meltdown: from `at` s into the match (0 = never) both reactors lose `rate` armour per second, then core stability
+  meltdown:{at:0,rate:10},
+  // power drain: production takes longer the more building levels you own (0% up to `start` levels, +cap at `full`, curved)
+  power:{start:3,full:25,cap:0,curve:2.32},
+  // underdog: the side behind in building levels deals more damage with everything. Deficit (levels) above `start` ramps to
+  // ×max at `full`, curved, and keeps rising past it up to `cap` × the full bonus. max 1 = off.
+  underdog:{start:3,full:10,max:1,curve:2,cap:4,bank:0,prod:1,respUnder:0,respLeader:0,charge:0},
+  eco:{on:false,n1:4,m1:3,n2:6,m2:2,n3:10,m3:1.5,n4:12},   // bounty bonus for a side with few buildings: ×m1 at n1 or fewer ... ×1 from n4
+  bpFade:10,      // blueprints cut off from your buildings fade out over this many seconds (still usable meanwhile)
+  meteor:{every:0,spread:15,count:6,life:20,first:35},   // diamond meteors (every 0 = off)
+  coreZone:1,     // how deep into the board a reactor may be placed (share of rows from your own edge)
+  lightBase:.5,   // share of light-ship flights aimed at enemy buildings instead of ships/units
+  // ----- new: grid, movement, touch controls, sound, computer -----
+  grid:{cols:16,rows:10,hud:40},
+  move:{speed:300,accel:3000,decel:4500,turn:9000,instant:false,snap:false,snapGain:16,snapLead:.07},
+  joy:{mode:'dynamic',range:36,dead:5,curve:.6,dir:'8',swap:false},
+  opt:{autofire:false,shipRings:true},
+  look:{mother:1.1,light:.72,heavy:.88},   // widths in squares (mothership 20% smaller than the original)
+  pace:1,
+  _v:3,   // settings version, used to update changed defaults in saved settings
+  // trackpad control: the ship copies the thumb's movement, scaled so a small thumb slide moves one square
+  track:{pxPerSquare:32,dead:8,hyst:.15,maxSpeed:1500},
+  port:{ctrl:'trackpad',cols:8,hud:30,finger:.2,deployTime:1,tapDeploy:false,tapMax:.28,tapSlop:12,fireOn:'release',top:46},
+  snd:{master:.5,music:.8,sfx:1,mute:false},
+  ai:{EASY:  {replan:1.1,err:48,move:.5, deployDelay:4,  buildGap:9,  laser:0,dodge:0,  align:24,smart:0,fireP:.4,react:.4},
+      NORMAL:{replan:.45,err:16,move:.8, deployDelay:2,  buildGap:2.5,laser:1,dodge:.5, align:18,smart:1,fireP:.85,react:.75},
+      HARD:  {replan:.15,err:0, move:1,  deployDelay:.8, buildGap:0,  laser:2,dodge:1.3,align:14,smart:2,fireP:1, react:1}}
+};
+const DEF=JSON.parse(JSON.stringify(C));
+// drawn widths (px) of each ship at scale 1; size params are widths in squares, so ships scale with the square
+const REFW={mother:68,light:36,heavy:44};
+const kMother=()=>C.look.mother*SQ/REFW.mother, kLight=()=>C.look.light*SQ/REFW.light, kHeavy=()=>C.look.heavy*SQ/REFW.heavy;
+const pace=()=>Math.max(.05,C.pace);
+function mergeP(t,src){for(const k in src){if(!(k in t))continue;if(t[k]&&typeof t[k]==='object'&&src[k]&&typeof src[k]==='object')mergeP(t[k],src[k]);else if(typeof src[k]===typeof t[k])t[k]=src[k]}}
+try{const sv=JSON.parse(localStorage.getItem('deploy-params')||'{}');mergeP(C,sv);
+  if(!(sv._v>=2)){C.track.pxPerSquare=DEF.track.pxPerSquare}
+  if(!(sv._v>=3)){C.port.deployTime=DEF.port.deployTime;C.move.snap=DEF.move.snap}
+  C._v=DEF._v}catch(e){}
+let saveT=0;function saveParams(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('deploy-params',JSON.stringify(C))}catch(e){}},250)}
+// ===== Parameter sets: gameplay balance lives in named sets; controls, layout and volume stay global =====
+const BAL_KEYS=['ship','turret','light','heavy','reactor','unitRadius','rotSpeed','fluct','deployTimeout','initialScore','maxDiamonds','diamondSpeed',
+  'lightInterval','heavyInterval','cost','buildTime','crashRange','pace','ai','hits','lightBase','coreTurret','coreCrash','coreShip','coreZone','meteor','meltdown','power','underdog','bpFade','eco'];
+const clone=o=>JSON.parse(JSON.stringify(o));
+function balOf(src){const o={};for(const k of BAL_KEYS)o[k]=clone(src[k]);return o}
+function withBal(over){const b=balOf(DEF);if(over)mergeP(b,over);return b}   // fills any missing keys from the spec defaults
+function deepPut(t,src){for(const k in src){if(t[k]&&typeof t[k]==='object'&&src[k]&&typeof src[k]==='object')deepPut(t[k],src[k]);else t[k]=clone(src[k])}}
+const BAL_SPEC=balOf(DEF);
+// the original Flash game's numbers (on average the old "50% chance every interval" equals a wait between 1x and 3x the interval)
+const BAL_ORIG=withBal({
+  ship:{interval:.5,dmg:200,crash:600,hp:1000,respawn:2,score:4,laser:[{load:4,w:5,dmg:12,dur:1.5},{load:8,w:7,dmg:16,dur:2}]},
+  turret:[{score:3,hp:2500,waitMin:.25,waitMax:.75,range:200,shotSpeed:600,dmg:75},{score:5,hp:1750,waitMin:.29,waitMax:.87,range:200,shotSpeed:600,dmg:120},
+          {score:7,hp:2000,waitMin:.9,waitMax:2.7,range:225,shotSpeed:400,dmg:700}],
+  light:[{score:3,hp:1000,waitMin:.95,waitMax:2.85,range:300,shotSpeed:500,dmg:200,uScore:1,uSpeed:700,crash:400,uHp:10},
+         {score:5,hp:1250,waitMin:.8,waitMax:2.4,range:300,shotSpeed:550,dmg:300,uScore:2,uSpeed:500,crash:600,uHp:20},
+         {score:7,hp:1500,waitMin:.55,waitMax:1.65,range:300,shotSpeed:500,dmg:400,uScore:4,uSpeed:600,crash:800,uHp:30}],
+  heavy:[{score:3,hp:1000,waitMin:.3,waitMax:.9,range:170,shotSpeed:500,dmg:150,uScore:2,uSpeed:150,crash:400,uHp:400},
+         {score:5,hp:1250,waitMin:.5,waitMax:1.5,range:220,shotSpeed:600,dmg:200,uScore:4,uSpeed:100,crash:500,uHp:700},
+         {score:7,hp:1500,waitMin:.5,waitMax:1.5,range:300,shotSpeed:400,dmg:300,uScore:6,uSpeed:60,crash:400,uHp:1000}],
+  reactor:{armor:7500},lightInterval:5,heavyInterval:10,buildTime:.8,crashRange:596,hits:{small:5,big:11},lightBase:0});
+// Custom 1: tuned with thousands of headless computer-vs-computer games (portrait 8x12, Hard vs Hard, 7 play styles round-robin)
+const BAL_TUNED=withBal({
+  ship:{dmg:45,hp:2500,crash:350,crashCore:700,score:3,respawn:4,laser:[{dmg:2},{dmg:2.8}]},reactor:{armor:7000},
+  turret:[{hp:1050,dmg:55,waitMin:.33,waitMax:.38,range:200},{hp:1875,dmg:105,waitMin:.37,waitMax:.43,range:220},{hp:2550,dmg:340,waitMin:1,waitMax:1.2,range:240}],
+  light:[{hp:750,uHp:160,dmg:60,crash:640},{hp:975,uHp:280,dmg:90,crash:935},{hp:1240,uHp:420,dmg:130,crash:1275}],
+  // each heavy level outranges the turret level below it; a level-3 turret outranges every heavy
+  heavy:[{hp:750,uHp:750,dmg:80,range:175},{hp:975,uHp:950,dmg:115,range:210},{hp:1240,uHp:1200,dmg:150,range:235}],
+  coreZone:.5,coreTurret:.5,ai:{EASY:{buildGap:12,fireP:.3}},
+  meteor:{every:35,spread:12,count:6,life:20,first:35}});   // v2: answers to the turret rush (reactor in your own half, turrets only half-hurt reactors)
+const TUNED_V=12;
+// Pendulum: a slower game (ships at half speed, half the fire rate, double the damage), power drain on production,
+// a shielded reactor with a gambling core, a meltdown at 5:00, and the underdog damage lever.
+const BAL_PEND=withBal(clone(BAL_TUNED));mergeP(BAL_PEND,{
+  light:[{uSpeed:175,waitMin:2.47,waitMax:2.85,dmg:156,crash:830,score:3,uScore:.7},{uSpeed:125,waitMin:2.08,waitMax:2.4,dmg:234,crash:1215,score:3.5,uScore:.8},{uSpeed:150,waitMin:1.43,waitMax:1.65,dmg:338,crash:1660,score:4,uScore:.9}],
+  heavy:[{uSpeed:37.5,waitMin:.78,waitMax:.9,dmg:208,score:3,uScore:1.4},{uSpeed:25,waitMin:1.3,waitMax:1.5,dmg:300,score:3.5,uScore:1.6},{uSpeed:15,waitMin:1.3,waitMax:1.5,dmg:390,score:4,uScore:1.8}],
+  lightInterval:5.2,heavyInterval:10.4,meteor:{every:0},maxDiamonds:40,
+  // slower economy: smaller, flatter bounties; motherships are worth a lot; a side with few buildings earns up to ×2
+  turret:[{score:3,hp:1600,dmg:90},{score:3.5,hp:2800,dmg:170},{score:4,hp:3800,dmg:540}],ship:{hp:4000,score:20,dmg:52.5,crashCore:350,laser:[{dmg:6.8},{dmg:9.6}]},hits:{small:14,big:30},
+  eco:{on:true,n1:4,m1:3,n2:6,m2:2,n3:10,m3:1.5,n4:12},
+  reactor:{shield:1300,regen:50,delay:3,armor:650,stability:1100,maxChance:.75},meltdown:{at:300,rate:10},
+  power:{start:3,full:25,cap:1.5,curve:2.32},underdog:{start:3,full:10,max:1,curve:2,cap:4,bank:1,prod:1.6,respUnder:1.5,respLeader:7,charge:1},
+  // computer skill found by self-play under these rules: building in measured steps beats spending every diamond at once
+  ai:{EASY:{replan:1.1,err:60,move:.4,deployDelay:4,buildGap:9,laser:0,dodge:0,align:24,smart:0,fireP:.2,react:.4},
+      NORMAL:{replan:.45,err:16,move:.8,deployDelay:2,buildGap:0,laser:1,dodge:.5,align:18,smart:1,fireP:.85,react:.75},
+      HARD:{replan:.3,err:0,move:1,deployDelay:2,buildGap:0,laser:2,dodge:1.3,align:18,smart:2,fireP:1,react:1}}});
+const BASES={tuned:BAL_TUNED,spec:BAL_SPEC,orig:BAL_ORIG,pend:BAL_PEND};
+function defaultSets(){return{active:'p1',tv:TUNED_V,sets:[
+  {id:'orig',name:'Original values',locked:true,base:'orig'},
+  {id:'c1',name:'Balanced 3-min',base:'tuned',v:clone(BAL_TUNED)},
+  {id:'p1',name:'Pendulum (experiment)',base:'pend',v:clone(BAL_PEND)},
+  {id:'c2',name:'Custom 2',base:'spec',v:clone(BAL_SPEC)},
+  {id:'c3',name:'Custom 3',base:'spec',v:clone(BAL_SPEC)}]}}
+let SETS;
+try{SETS=JSON.parse(localStorage.getItem('deploy-sets')||'null')}catch(e){}
+if(!SETS||!Array.isArray(SETS.sets)||!SETS.sets.length)SETS=defaultSets();
+if(!SETS.sets.some(x=>x.id==='orig'))SETS.sets.unshift(defaultSets().sets[0]);
+for(const x of SETS.sets)if(!x.locked)x.v=withBal(x.v);
+if((SETS.tv||1)<TUNED_V){for(const x of SETS.sets)if(x.base==='tuned'&&!x.edited)x.v=clone(BAL_TUNED);
+  for(const x of SETS.sets)if(x.base==='pend'&&!x.edited)x.v=clone(BAL_PEND);
+  if((SETS.tv||1)<7){SETS.sets=SETS.sets.filter(x=>x.base!=='seesaw');
+    if(!SETS.sets.some(x=>x.base==='pend')){const i=SETS.sets.findIndex(x=>x.id==='c1');SETS.sets.splice(i<0?1:i+1,0,{id:'p1',name:'Pendulum (experiment)',base:'pend',v:clone(BAL_PEND)})}
+    SETS.active='p1'}SETS.tv=TUNED_V;try{localStorage.setItem('deploy-sets',JSON.stringify(SETS))}catch(e){}}
+const curSet=()=>SETS.sets.find(x=>x.id===SETS.active)||SETS.sets[0];
+const setVals=x=>x.locked?BASES[x.base]||BAL_ORIG:x.v;
+function applySet(){const x=curSet();SETS.active=x.id;deepPut(C,setVals(x))}
+let setT=0;function saveSets(){clearTimeout(setT);setT=setTimeout(()=>{try{localStorage.setItem('deploy-sets',JSON.stringify(SETS))}catch(e){}},250)}
+function captureSet(){const x=curSet();if(!x.locked){x.v=balOf(C);x.edited=true;saveSets()}}
+const isBalKey=k=>BAL_KEYS.includes(k.split('.')[0]);
+applySet();
+const TEAM=[{n:'BLUE',c:'#38b6ff',l:'#c4eeff',d:'#0b3558',g:'56,182,255'},{n:'RED',c:'#ff4646',l:'#ffc8b8',d:'#5c1010',g:'255,70,70'}];
+// Keys exactly as the original help screen: blue fires with ~ and deploys with 1; red fires with K and deploys with L
+const KEYS=[{up:'KeyW',down:'KeyS',left:'KeyA',right:'KeyD',fire:'Backquote',deploy:'Digit1'},
+            {up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight',fire:'KeyK',deploy:'KeyL'}];
+const fwd=p=>p===0?1:-1, other=p=>1-p;
+const rad=d=>d*Math.PI/180, deg=r=>r*180/Math.PI;
+const norm=a=>{a%=360;if(a>180)a-=360;if(a<-180)a+=360;return a};
+const stats=t=>t===TURRET?C.turret:t===HEAVY?C.heavy:C.light;
+const rnd=Math.random;
+
+// ===== Canvas =====
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let S=1;
+const wrap=document.getElementById('wrap'),app=document.getElementById('app');
+const isTouch=()=>document.body.classList.contains('touch');
+const isPortraitLayout=()=>document.body.classList.contains('portrait');
+const screenPortrait=()=>innerHeight>innerWidth;
+function availBox(){const cs=getComputedStyle(app);return{aw:app.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),ah:app.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom)}}
+function fit(){
+  const {aw,ah}=availBox();let w,h;
+  if(isPortraitLayout()){w=aw;h=w*H/W;const maxH=(ah-C.port.top)*(1-C.port.finger);if(h>maxH){h=maxH;w=h*W/H}}
+  else{const t=isTouch(),side=t?Math.max(150,Math.min(240,aw*.19)):0;
+    w=Math.max(160,Math.min(aw-2*side,ah*W/H));h=w*H/W;
+    if(t)document.documentElement.style.setProperty('--pw',Math.round((aw-w)/2)+'px')}
+  wrap.style.width=w+'px';wrap.style.height=h+'px';
+  const dpr=Math.min(2,window.devicePixelRatio||1);S=Math.max(.5,w/W)*dpr;cv.width=Math.round(W*S);cv.height=Math.round(H*S);
+}
+// The grid decides the stage: every square is SQ logical px, so fewer squares = bigger squares on screen.
+// Portrait (touch, held upright when the game starts): 8 columns and as many rows as fit above the finger zone.
+function applyGrid(){
+  const por=PLAYING?PORTRAIT_GAME:(isTouch()&&screenPortrait());
+  document.body.classList.toggle('portrait',por);
+  if(!PLAYING){
+    if(por){COLS=Math.round(C.port.cols);F=Math.round(C.port.hud);
+      const {aw,ah}=availBox(),sc=aw/(COLS*SQ);ROWS=Math.max(5,Math.min(40,Math.floor(((ah-C.port.top)*(1-C.port.finger)/sc-2*F)/SQ)));
+      document.documentElement.style.setProperty('--ptop',C.port.top+'px')}
+    else{COLS=Math.round(C.grid.cols);ROWS=Math.round(C.grid.rows);F=Math.round(C.grid.hud)}
+  }
+  W=COLS*SQ;H=ROWS*SQ+2*F;
+  if(por){UIW=440;UIH=Math.max(640,UIW*H/W)}else{UIW=800;UIH=596}
+  uiK=Math.min(W/UIW,H/UIH);uiX=(W-UIW*uiK)/2;uiY=(H-UIH*uiK)/2;fit();
+}
+function onResize(){if(PLAYING)fit();else applyGrid()}
+if(matchMedia('(pointer:coarse)').matches)document.body.classList.add('touch');
+window.addEventListener('resize',onResize);window.addEventListener('orientationchange',()=>setTimeout(onResize,300));applyGrid();
+
+// ===== Images (original bitmaps from the SWF) =====
+const IMG={};let metalPat=null;
+for(const [k,src] of [['help1','img/help1.jpg'],['help2','img/help2.jpg'],['help3','img/help3.png'],['credits','img/credits.png'],['logo','img/logo.jpg'],['metal','img/metal.jpg']]){
+  const im=new Image();im.onload=()=>{IMG[k]=im;if(k==='metal')metalPat=ctx.createPattern(im,'repeat')};im.src=src;IMG[k+'_el']=im;
+}
+
+// ===== Sound (original MP3s from the SWF) =====
+const SND={ctx:null,gain:null,mus:null,fx:null,buf:{},count:{},music:null,want:null};
+const SOUND_FILES=['MenuMusic','IntroMusic','BackgroundMusic','VictoryMusic','MenuOpen','MenuClose','MenuOver','MenuClick','MainBuildingBuilt','BuildingBuilt','BuildingUpgraded',
+ 'NoDiamondsForAction','Crystal1Absorbed','Crystal2Absorbed','MainShipShot','MainShipLaser1','MainShipLaser2','MainShipLaser1Charge','MainShipLaser2Charge','MainShipExplode',
+ 'MainShipRespawn','LightShipExplode','HeavyShipExplode','BuildingExplode','MainBuildingExplode','MainBuildingHit','CannonShootL1','CannonShootL2','CannonShootL3',
+ 'LightShipShootL1','LightShipShootL2','LightShipShootL3','HeavyShipShootL1','HeavyShipShootL2','HeavyShipShootL3','NewLightShipL1','NewLightShipL2','NewLightShipL3',
+ 'NewHeavyShipL1','NewHeavyShipL2','NewHeavyShipL3'];
+function audioInit(){
+  if(SND.ctx){if(SND.ctx.state==='suspended')SND.ctx.resume().catch(()=>{});return}
+  try{const a=SND.ctx=new (window.AudioContext||window.webkitAudioContext)();SND.gain=a.createGain();SND.mus=a.createGain();SND.fx=a.createGain();
+    SND.mus.connect(SND.gain);SND.fx.connect(SND.gain);SND.gain.connect(a.destination);applyVolume()}catch(e){return}
+  for(const n of SOUND_FILES){
+    fetch('sounds/'+n+'_sound.mp3').then(r=>r.arrayBuffer()).then(b=>new Promise((ok,no)=>SND.ctx.decodeAudioData(b,ok,no))).then(d=>{
+      SND.buf[n]=d;if(SND.want&&SND.want.name===n&&!SND.music)startMusic(SND.want)}).catch(()=>{});
+  }
+}
+function sfx(n,vol){
+  if(!SND.ctx||!SND.buf[n])return;
+  if((SND.count[n]||0)>=3)return;
+  try{const s=SND.ctx.createBufferSource();s.buffer=SND.buf[n];let out=SND.fx;
+    if(vol!==undefined){const g=SND.ctx.createGain();g.gain.value=vol;g.connect(SND.fx);out=g}
+    s.connect(out);SND.count[n]=(SND.count[n]||0)+1;s.onended=()=>{SND.count[n]--};s.start()}catch(e){}
+}
+function music(name,loop,onend){stopMusic();SND.want={name,loop,onend};if(SND.ctx&&SND.buf[name])startMusic(SND.want)}
+function startMusic(w){
+  try{const s=SND.ctx.createBufferSource();s.buffer=SND.buf[w.name];s.loop=!!w.loop;s.connect(SND.mus);
+    s.onended=()=>{if(SND.music===s){SND.music=null;SND.want=null;if(w.onend)w.onend()}};s.start();SND.music=s}catch(e){}
+}
+function stopMusic(){SND.want=null;if(SND.music){const m=SND.music;SND.music=null;try{m.stop()}catch(e){}}}
+function applyVolume(){if(!SND.ctx)return;SND.gain.gain.value=C.snd.mute?0:C.snd.master;SND.mus.gain.value=C.snd.music;SND.fx.gain.value=C.snd.sfx}
+function toggleSound(){C.snd.mute=!C.snd.mute;applyVolume();saveParams();return !C.snd.mute}
+
+// ===== Input =====
+const held=new Set();let pressed=[];
+const BLOCK=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','Backquote']);
+window.addEventListener('keydown',e=>{
+  if(G.paramsOpen){if(e.code==='Escape')closeParams();return}
+  if(G.watch&&G.mode==='play'&&['Digit1','Digit2','Digit3','Digit5'].includes(e.code)){setSpeed(+e.code.slice(5));return}
+  if(BLOCK.has(e.code))e.preventDefault();
+  audioInit();
+  if(!e.repeat)pressed.push(e.code);
+  held.add(e.code);
+  if(!e.repeat)onKey(e.code);
+});
+window.addEventListener('keyup',e=>{held.delete(e.code)});
+window.addEventListener('blur',()=>{held.clear();TOUCH.fire=TOUCH.deploy=false;if(G.mode==='play'&&!G.paused)pauseGame()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&G.mode==='play'&&!G.paused)pauseGame()});
+let mouse={x:-1,y:-1},hoverId=null;
+function toStage(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
+cv.addEventListener('pointermove',e=>{mouse=toStage(e)});
+cv.addEventListener('pointerdown',e=>{audioInit();cv.focus();mouse=toStage(e);
+  if(e.pointerType==='touch'&&G.mode==='play'&&!G.paused&&!G.overlay&&(G.portrait||mouse.x>W*.55)){joyStart(e);return}
+  onClick(mouse.x,mouse.y)});
+// ----- Touch controls: joystick on the right, FIRE + DEPLOY on the left -----
+const TOUCH={jx:0,jy:0,fire:false,deploy:false,joyId:null,ptap:false,prel:false,plaser:false,tdx:0,tdy:0,tLast:0};
+window.addEventListener('touchstart',()=>{if(!isTouch()){document.body.classList.add('touch');onResize()}},{passive:true});
+document.addEventListener('touchmove',e=>{if(G.paramsOpen)return;if(e.target.closest&&!e.target.closest('#rotate,#params'))e.preventDefault()},{passive:false});
+// Joystick: movement comes from how far the thumb has moved from where it first landed (not from a fixed centre).
+// dynamic = base appears under the thumb and is dragged along when the thumb goes past full range (instant reversals)
+// floating = base appears under the thumb and stays; fixed = base always at the MOVE circle
+const rightPad=document.getElementById('right'),joyHome=document.getElementById('joyHome'),joyBase=document.getElementById('joyBase'),joyKnob=document.getElementById('joyKnob');
+const J={ox:0,oy:0,sx:0,sy:0,t0:0,moved:false,lx:0,ly:0};
+const trackActive=()=>isTouch()&&(G.portrait?C.port.ctrl==='trackpad':C.joy.mode==='trackpad');
+function joyVec(dx,dy){
+  const P=C.joy,d=Math.hypot(dx,dy);
+  if(d<=P.dead)return[0,0];
+  let m=Math.min(1,(d-P.dead)/Math.max(1,P.range-P.dead));m=Math.pow(m,P.curve);
+  let a=Math.atan2(dy,dx);
+  if(P.dir==='8')a=Math.round(a/(Math.PI/4))*(Math.PI/4);else if(P.dir==='4')a=Math.round(a/(Math.PI/2))*(Math.PI/2);
+  let x=Math.cos(a)*m,y=Math.sin(a)*m;if(Math.abs(x)<1e-3)x=0;if(Math.abs(y)<1e-3)y=0;return[x,y];
+}
+function joyShow(){const R=C.joy.range,sz=2*R+52;joyBase.style.width=joyBase.style.height=sz+'px';joyBase.style.left=J.ox+'px';joyBase.style.top=J.oy+'px';joyBase.style.display='block'}
+function joyStart(e){
+  if(TOUCH.joyId!==null)return;audioInit();TOUCH.joyId=e.pointerId;J.sx=J.lx=e.clientX;J.sy=J.ly=e.clientY;J.t0=TOUCH.tLast=performance.now();J.moved=false;J.broke=false;
+  if(trackActive()){J.ox=e.clientX;J.oy=e.clientY;joyBase.style.width=joyBase.style.height='34px';joyBase.style.left=J.ox+'px';joyBase.style.top=J.oy+'px';joyBase.style.display='block';joyKnob.style.display='none';return}
+  joyKnob.style.display='';
+  if(C.joy.mode==='fixed'){const r=joyHome.getBoundingClientRect();J.ox=r.left+r.width/2;J.oy=r.top+r.height/2}else{J.ox=e.clientX;J.oy=e.clientY}
+  joyShow();joyUpdate(e.clientX,e.clientY);
+}
+function joyUpdate(px,py){
+  if(Math.hypot(px-J.sx,py-J.sy)>C.port.tapSlop)J.moved=true;
+  if(trackActive()){
+    if(!J.broke){if(Math.hypot(px-J.sx,py-J.sy)<C.track.dead)return;J.broke=true;J.lx=px;J.ly=py;return}
+    const k=SQ/Math.max(1,C.track.pxPerSquare);TOUCH.tdx+=(px-J.lx)*k;TOUCH.tdy+=(py-J.ly)*k;J.lx=px;J.ly=py;
+    TOUCH.tLast=performance.now();joyBase.style.left=px+'px';joyBase.style.top=py+'px';TOUCH.jx=TOUCH.jy=0;return}
+  const R=C.joy.range;let dx=px-J.ox,dy=py-J.oy;const d=Math.hypot(dx,dy);
+  if(d>R){if(C.joy.mode==='dynamic'){J.ox=px-dx/d*R;J.oy=py-dy/d*R;joyBase.style.left=J.ox+'px';joyBase.style.top=J.oy+'px'}dx*=R/d;dy*=R/d}
+  joyKnob.style.transform=`translate(${dx}px,${dy}px)`;
+  const v=joyVec(dx,dy);TOUCH.jx=v[0];TOUCH.jy=v[1];
+}
+function joyEnd(e){if(e.pointerId!==TOUCH.joyId)return;TOUCH.joyId=null;
+  // a tap = a short touch that barely moved (portrait: the one-finger action)
+  if(!J.moved&&performance.now()-J.t0<C.port.tapMax*1000&&G.portrait&&G.mode==='play'&&!G.paused)TOUCH.ptap=true;
+  if(G.portrait&&G.mode==='play'&&!G.paused&&C.port.fireOn==='release')TOUCH.prel=true;   // lifting the finger fires a charged laser
+  TOUCH.jx=TOUCH.jy=0;joyBase.style.display='none';joyKnob.style.transform=''}
+rightPad.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;joyStart(e)});
+const pzone=document.getElementById('pzone'),pHint=document.getElementById('pHint'),pLaser=document.getElementById('pLaser'),rotEl=document.getElementById('rotate');
+pzone.addEventListener('pointerdown',e=>{if(e.target.closest('button,#pLaser'))return;if(G.mode==='play'&&!G.paused&&!G.overlay)joyStart(e)});
+pLaser.addEventListener('pointerdown',e=>{audioInit();e.preventDefault();TOUCH.plaser=true;pLaser.classList.add('on');setTimeout(()=>pLaser.classList.remove('on'),120)});
+document.getElementById('pPause').addEventListener('click',()=>{audioInit();if(G.mode==='play')G.paused?resumeGame():pauseGame()});
+document.getElementById('pParams').addEventListener('click',()=>{audioInit();openParams()});
+window.addEventListener('pointermove',e=>{if(e.pointerId===TOUCH.joyId)joyUpdate(e.clientX,e.clientY)});
+for(const ev of ['pointerup','pointercancel'])window.addEventListener(ev,joyEnd);
+function holdButton(el,key){
+  let id=null;
+  el.addEventListener('pointerdown',e=>{audioInit();id=e.pointerId;try{el.setPointerCapture(e.pointerId)}catch(_){};TOUCH[key]=true;TOUCH[key+'Tap']=true;el.classList.add('on');
+    if(G.overlay){nextPage();return}
+    if(key==='fire'&&G.mode==='menu')startFromMenu()});
+  const up=e=>{if(e.pointerId!==id)return;id=null;TOUCH[key]=false;el.classList.remove('on')};
+  for(const ev of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(ev,up);
+}
+holdButton(document.getElementById('bFire'),'fire');holdButton(document.getElementById('bDeploy'),'deploy');
+document.getElementById('bPause').addEventListener('click',()=>{audioInit();if(G.mode==='play')G.paused?resumeGame():pauseGame()});
+document.getElementById('bParams').addEventListener('click',()=>{audioInit();openParams()});
+const bFull=document.getElementById('bFull');
+if(!(document.fullscreenEnabled||document.webkitFullscreenEnabled))bFull.style.display='none';
+bFull.addEventListener('click',()=>{
+  const d=document.documentElement,inFs=document.fullscreenElement||document.webkitFullscreenElement;
+  try{if(inFs){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}
+    else{const pr=(d.requestFullscreen||d.webkitRequestFullscreen).call(d);if(pr&&pr.then)pr.then(()=>{try{screen.orientation.lock('landscape').catch(()=>{})}catch(_){}}).catch(()=>{})}}catch(_){}
+  setTimeout(fit,300);
+});
+const bFire=document.getElementById('bFire'),bFireLbl=bFire.querySelector('div'),bAuto=document.getElementById('bAuto');
+function setAuto(v){C.opt.autofire=v;saveParams();bAuto.classList.toggle('sel',v);bAuto.innerHTML='AUTO FIRE<small>'+(v?'ON':'OFF')+'</small>'}
+bAuto.addEventListener('pointerdown',e=>{audioInit();e.preventDefault();setAuto(!C.opt.autofire);sfx('MenuClick',.5)});
+// ===== Game shell: menu, help, pause =====
+let SET={};try{SET=JSON.parse(localStorage.getItem('deploy-settings')||'{}')}catch(e){}
+const G={watch:false,speed:1,paramsOpen:false,ptab:'controls',resumeAfter:false,vsCPU:SET.vsCPU!==undefined?SET.vsCPU:matchMedia('(pointer:coarse)').matches,diff:SET.diff||'NORMAL',ai:null,lastVsCPU:false,mode:'menu',paused:false,overlay:null,page:0,curtain:0,curtainAnim:null,victory:-1,started:false,btns:[],A:null,time:0,menuMusicStarted:false};
+function onKey(code){
+  if(!G.menuMusicStarted&&G.mode==='menu'){G.menuMusicStarted=true;music('MenuMusic',true)}
+  if(G.overlay){nextPage();return}
+  if(code==='KeyO'){openParams();return}
+  if(G.mode==='menu'){
+    if(code==='Space')startFromMenu();
+    else if(code==='KeyS')toggleSound();
+    return;
+  }
+  if(G.mode!=='play')return;
+  if(code==='KeyP'){G.paused?resumeGame():pauseGame();return}
+  if(code==='Space'&&G.paused){resumeGame();return}
+  if(G.paused&&code==='KeyM'){startGame();return}
+  if(G.paused&&code==='KeyS'){toggleSound();return}
+}
+
+function saveSet(){try{localStorage.setItem('deploy-settings',JSON.stringify({vsCPU:G.vsCPU,diff:G.diff}))}catch(e){}}
+function onClick(x,y){
+  x=(x-uiX)/uiK;y=(y-uiY)/uiK;
+  if(!G.menuMusicStarted&&G.mode==='menu'){G.menuMusicStarted=true;music('MenuMusic',true)}
+  if(G.overlay){nextPage();return}
+  for(const b of G.btns)if(x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h){sfx('MenuClick');b.act();return}
+}
+const watchBar=document.getElementById('watchBar'),wInfo=document.getElementById('wInfo');
+function setSpeed(v){G.speed=v;for(const b of watchBar.querySelectorAll('[data-sp]'))b.classList.toggle('on',+b.dataset.sp===v)}
+watchBar.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;audioInit();sfx('MenuClick',.5);
+  if(b.dataset.sp)setSpeed(+b.dataset.sp);else if(b.id==='wMenu'&&G.mode==='play'){G.paused=false;gameOver(-1)}});
+function startWatch(){G.watch=true;startFromMenu()}
+function updateWatchInfo(){
+  if(!G.watch||!G.A)return;const A_=G.A,l=A_.lv||[0,0],s0=G.ais&&G.ais[0]?G.ais[0].strat:'',s1=G.ais&&G.ais[1]?G.ais[1].strat:'';
+  const tr=udK(0)>0?0:1,m=udProd(tr);
+  const txt=`<span style="color:${TEAM[0].c}">BLUE ${l[0]}</span> · <span style="color:${TEAM[1].c}">RED ${l[1]}</span> levels<br>${s0} vs ${s1}${m>1.01?` · ${TEAM[tr].n} ×${m.toFixed(1)} prod`:''}`;
+  if(wInfo.dataset.t!==txt){wInfo.dataset.t=txt;wInfo.innerHTML=txt}
+}
+function showPages(pages){G.overlay=pages;G.page=0}
+function nextPage(){sfx('MenuClick');G.page++;if(G.page>=G.overlay.length)G.overlay=null}
+function startFromMenu(){
+  if(G.mode!=='menu')return;
+  sfx('MenuClick');sfx('MenuOpen');G.mode='opening';G.curtainAnim={from:0,to:1,t:0};
+}
+function pauseGame(){if(G.mode!=='play'||G.paused)return;G.paused=true}
+function resumeGame(){if(isTouch()&&PLAYING&&PORTRAIT_GAME!==screenPortrait())return;G.paused=false;held.clear();TOUCH.fireTap=TOUCH.deployTap=TOUCH.ptap=TOUCH.prel=TOUCH.plaser=false}
+function startGame(){
+  stopMusic();
+  G.portrait=isTouch()&&screenPortrait();PORTRAIT_GAME=G.portrait;PLAYING=false;applyGrid();PLAYING=true;
+  if(G.portrait)G.vsCPU=true;document.body.classList.add('playing');document.body.classList.toggle('tapdeploy',!!C.port.tapDeploy);
+  G.A=newArena();A=G.A;G.mode='play';G.paused=false;G.curtain=1;
+  if(G.watch){G.ai=newAI(0,G.diff);G.ais=[G.ai,newAI(1,G.diff)];G.lastVsCPU=true;document.body.classList.add('watching');setSpeed(G.speed||1)}
+  else{G.ai=G.vsCPU?newAI(0,G.diff):null;if(G.ai)G.ai.wait=true;G.ais=[G.ai,null];G.lastVsCPU=G.vsCPU}
+  for(const s of G.A.ships){resetShipPos(s);respawnShip(s)}
+  music('IntroMusic',false,()=>{if(G.mode==='play'&&G.A&&!G.A.ending)music('BackgroundMusic',true)});
+}
+function gameOver(winner){
+  if(G.mode!=='play')return;
+  if(!G.A||!G.A.ending)stopMusic();G.victory=winner;G.mode='closing';G.paused=false;G.curtainAnim={from:1,to:0,t:0};sfx('MenuClose');
+}
+
+// ===== Arena =====
+let A=null;
+function newArena(){
+  const a={T:0,ev:[],grid:[],units:[],shots:[],ships:[],fx:[],dia:[],scores:[C.initialScore,C.initialScore],virt:[C.initialScore,C.initialScore],
+    mainHp:[C.reactor.armor,C.reactor.armor],mainB:[null,null],deployT:[0,0],countdown:true,count:C.deployTimeout,nextL:[C.lightInterval/pace(),C.lightInterval/pace()],nextH:[C.heavyInterval/pace(),C.heavyInterval/pace()],ending:false,shake:0,rams:[0,0],lead:[0,0],lv:[0,0],met:[],nextMet:0,leadT:0,bsh:[null,null],bflash:[-9,-9],jug:[0,0],bfrac:[0,0],nb:[0,0],frame:null,banner:null,melt:0};
+  for(let r=0;r<ROWS;r++)a.grid.push(new Array(COLS).fill(null));
+  for(let p=0;p<2;p++)a.ships.push({p,x:W/2,y:0,hp:C.ship.hp,active:false,dead:false,spawnT:-1,lastShot:0,charging:false,chargeStart:0,stage:0,laser:null,
+    isDeployed:false,newDeploy:true,hl:null,crash:{on:true,sx:0,sy:0},vx:0,vy:0,flash:0,noCredit:-9,kind:'S',radius:C.ship.radius});
+  return a;
+}
+const at=(dt,f)=>A.ev.push({t:A.T+dt,f});
+const cellAt=(x,y)=>{const r=Math.floor((y-F)/SQ),c=Math.floor(x/SQ);return(r>=0&&r<ROWS&&c>=0&&c<COLS)?{r,c}:null};
+const bAt=(x,y)=>{const k=cellAt(x,y);return k?A.grid[k.r][k.c]:null};
+const hittableB=b=>b&&!b.removed&&(b.state===DEPLOYED||b.state===READY);
+
+// ----- Buildings -----
+function makeBuilding(type,p,state,r,c){
+  const b={type,p,state,level:1,r,c,x:c*SQ,y:F+r*SQ,deployedOnce:state===DEPLOYED,rot:p===0?180:0,canShoot:false,tAng:0,nextAcq:0,
+    buildT:0,flash:0,removed:false,slide:null,door:-9,born:A.T};
+  loadLevel(b);return b;
+}
+function loadLevel(b){if(b.type===MAIN){const R=C.reactor;b.hp=b.maxHp=R.armor;b.sh=b.shMax=R.shield;b.shT=-99;b.stab=R.stability;b.score=0}else{const L=stats(b.type)[b.level-1];b.hp=b.maxHp=L.hp;b.score=L.score}}
+function createBuilding(oR,oC,r,c,type,p,state){
+  if(r<0||r>=ROWS||c<0||c>=COLS)return null;
+  const ex=A.grid[r][c];
+  if(ex){if(!(state===PRE&&ex.state===PRE))return ex;
+    if(ex.p===p){ex.fadeT=0;return ex}                  // a fading blueprint is connected again
+    ex.removed=true;A.grid[r][c]=null}                   // the enemy's blueprint here is replaced by ours
+  const b=makeBuilding(type,p,state,r,c);A.grid[r][c]=b;
+  if(state===PRE&&(oR!==r||oC!==c))b.slide={x0:oC*SQ,y0:F+oR*SQ,t0:A.T};
+  return b;
+}
+function spreadBuilding(b){
+  for(const [dr,dc] of [[0,1],[1,0],[0,-1],[-1,0]])createBuilding(b.r,b.c,b.r+dr,b.c+dc,b.type,b.p,PRE);
+}
+function deployBuilding(b,ship){
+  if(!(b.level<3&&(b.state===PRE||b.state===READY)))return;
+  const p=b.p;
+  if(A.scores[p]<C.cost){if(ship){ship.noCredit=A.T}sfx('NoDiamondsForAction');return}
+  removeDiamonds(p,C.cost);b.fadeT=0;
+  b.state=DEPLOYING;b.buildT=A.T;b.upgrading=b.deployedOnce;
+  sfx(b.deployedOnce?'BuildingUpgraded':'BuildingBuilt');
+}
+function deployDone(b){
+  if(A.st)A.st.built[b.p][b.type*3+(b.deployedOnce?b.level:0)]++;
+  if(!b.deployedOnce){b.deployedOnce=true;b.state=DEPLOYED;b.nextAcq=A.T;spreadBuilding(b);b.state=READY}
+  else{b.level++;loadLevel(b);b.state=READY}
+}
+function hitBuilding(b,dmg,src,mod){
+  if(src==='T'&&b.type===MAIN)dmg*=C.coreTurret;   // turrets are defensive: they only scratch reactors
+  if((src==='cL'||src==='cH')&&b.type===MAIN)dmg*=C.coreCrash;   // small ships ramming a reactor
+  if((src==='S'||src==='Z')&&b.type===MAIN)dmg*=C.coreShip;      // the mothership's guns are built to crack reactors
+  dmg=udDmg(other(b.p),dmg,mod);
+  if(A.st&&!b.removed){const o=other(b.p);A.st.dmgB[o][src]=(A.st.dmgB[o][src]||0)+Math.min(dmg,Math.max(0,b.hp));if(b.type===MAIN)A.st.dmgM[o][src]=(A.st.dmgM[o][src]||0)+dmg}
+  if(b.removed)return;
+  b.flash=A.T;
+  if(b.type===MAIN){if(src==='S'||src==='Z'||src==='cS')A.jug[b.p]=(A.jug[b.p]||0)+dmg;hitReactor(b,dmg);return}
+  b.hp-=dmg;if(b.hp<=0)destroyBuilding(b);
+}
+function destroyBuilding(b){
+  if(b.removed)return;
+  b.removed=true;if(A.grid[b.r][b.c]===b)A.grid[b.r][b.c]=null;
+  const cx=b.x+SQ/2,cy=b.y+SQ/2;
+  explode(cx,cy,b.type===MAIN?'mega':'large',b.p);
+  if(b.state!==PRE)reward(other(b.p),cx,cy,b.score);
+  if(b.type===MAIN){sfx('MainBuildingExplode');A.mainB[b.p]=null;chainExplosion(b.p,other(b.p),b)}
+  else{sfx('BuildingExplode',.7);
+    if(b.state!==PRE){
+      // a destroyed building leaves a level-1 blueprint of itself; cut off from its side's buildings, it fades like any other
+      if(!A.ending&&!A.grid[b.r][b.c]){const n=makeBuilding(b.type,b.p,PRE,b.r,b.c);A.grid[b.r][b.c]=n;if(!realNear(b.p,b.r,b.c))n.fadeT=A.T}
+      strandCheck(b.p,b.r,b.c)}}
+}
+function chainExplosion(p,winner,start){
+  if(A.ending){A.winner=-1;return}
+  A.ending=true;A.winner=winner;
+  stopMusic();music('VictoryMusic',false,()=>{if(G.mode==='menu')music('MenuMusic',true)});
+  if(start){
+    const q=[[start.r,start.c]],seen=new Set([start.r+'-'+start.c]);let delay=.3;
+    while(q.length){const [r,c]=q.shift();
+      for(const [dr,dc] of [[0,1],[1,0],[0,-1],[-1,0]]){const nr=r+dr,nc=c+dc,k=nr+'-'+nc;
+        if(nr<0||nr>=ROWS||nc<0||nc>=COLS||seen.has(k))continue;const nb=A.grid[nr][nc];
+        if(nb&&nb.p===p){seen.add(k);q.push([nr,nc]);at(delay,()=>destroyBuilding(nb));delay+=.3}}}
+  }
+  for(const u of A.units)if(u.p===p&&!u.remove)killUnit(u,false);
+  shipDie(A.ships[p],true);
+  at(3,()=>gameOver(A.winner));
+}
+// Nearest hittable enemy within range (the original Flash code picked the farthest, a bug).
+function getTarget(x,y,range,p){
+  let best=null,bd=-1;
+  const consider=(t,tx,ty)=>{const d=(tx-x)**2+(ty-y)**2;if(d<range*range&&(bd<0||d<bd)){best=t;bd=d}};
+  for(const s of A.ships)if(s.p!==p&&s.active)consider(s,s.x,s.y);
+  for(const u of A.units)if(u.p!==p&&!u.remove)consider(u,u.x,u.y);
+  for(const row of A.grid)for(const b of row)if(b&&b.p!==p&&!b.removed&&b.state!==PRE)consider(b,b.x+SQ/2,b.y+SQ/2);
+  return best;
+}
+const tPos=t=>t.kind?{x:t.x,y:t.y}:{x:t.x+SQ/2,y:t.y+SQ/2};
+const waitOf=L=>(L.waitMin+rnd()*Math.max(0,L.waitMax-L.waitMin))/pace();
+function goneTarget(t,x,y,range){if(!t||t.remove||t.removed||(t.kind==='S'&&!t.active)||(!t.kind&&t.state===PRE))return true;const q=tPos(t);return (q.x-x)**2+(q.y-y)**2>range*range}
+function updateBuilding(b){
+  if(b.state===DEPLOYING&&A.T-b.buildT>=C.buildTime)deployDone(b);
+  if(b.state===PRE&&b.fadeT&&A.T-b.fadeT>=C.bpFade){b.removed=true;if(A.grid[b.r][b.c]===b)A.grid[b.r][b.c]=null;return}
+  if(b.type===MAIN&&b.state!==PRE&&b.sh<b.shMax&&A.T-b.shT>=C.reactor.delay)b.sh=Math.min(b.shMax,b.sh+C.reactor.regen*DT);
+  if(b.type!==TURRET||!b.deployedOnce)return;
+  const L=stats(TURRET)[b.level-1],cx=b.x+SQ/2,cy=b.y+SQ/2;
+  if(A.T>=b.nextAcq||goneTarget(b.tgt,cx,cy,L.range)){b.nextAcq=A.T+.25;b.tgt=getTarget(cx,cy,L.range,b.p)}
+  if(!b.tgt)return;
+  const q=tPos(b.tgt);b.tAng=norm(deg(Math.atan2(q.y-cy,q.x-cx))+90);
+  const d=norm(b.tAng-b.rot),rs=C.rotSpeed*pace();
+  if(Math.abs(d)>rs){b.rot=norm(b.rot+Math.sign(d)*rs);return}
+  b.rot=b.tAng;
+  if(A.T>=(b.nextShot||0)){
+    const r=norm(b.rot+rnd()*C.fluct-C.fluct/2),a=r-90;
+    addShot({p:b.p,x:cx+L.len*Math.cos(rad(a)),y:cy+L.len*Math.sin(rad(a)),a,speed:L.shotSpeed,range:L.range,dmg:L.dmg,gfx:L.gfx,src:'T',ud:L.ud});
+    b.recoil=A.T;b.nextShot=A.T+waitOf(L);sfx('CannonShootL'+b.level,.6);
+  }
+}
+function produce(type,p){
+  for(const row of A.grid)for(const b of row){
+    if(!b||b.removed||b.p!==p||b.type!==type||b.state===PRE||b.state===DEPLOYING)continue;
+    spawnUnit(b);
+  }
+}
+function spawnUnit(b){
+  const L=stats(b.type)[b.level-1],cx=b.x+SQ/2,cy=b.y+SQ/2,p=b.p;
+  const u={p,level:b.level,L,x:cx,y:cy,hp:L.uHp,maxHp:L.uHp,score:L.uScore,range:L.range,gfx:L.gfx,
+    nextShot:A.T+waitOf(L),crash:{on:true,sx:cx,sy:cy,dmg:L.crash},radius:C.unitRadius,remove:false,flash:0,born:A.T};
+  if(b.type===LIGHT){Object.assign(u,{kind:'L',speed:L.uSpeed,dir:rnd()<.5?-1:1,courseSet:false,lastTarget:0,rot:0})}
+  else Object.assign(u,{kind:'H',speed:L.uSpeed,vx:L.uSpeed,vy:0,inRow:true,movingLeft:false,nextRowY:cy+fwd(p)*SQ,trot:p===0?180:0,target:null,len:L.len});
+  A.units.push(u);b.door=A.T;if(A.st)A.st.spawn[p][b.type]++;
+  sfx((b.type===LIGHT?'NewLightShipL':'NewHeavyShipL')+b.level,.5);
+}
+
+// ----- Units -----
+function unitShoot(u){
+  const L=u.L;
+  if(u.kind==='L'){
+    const a=rnd()*360;addShot({p:u.p,x:u.x,y:u.y,a,speed:L.shotSpeed,range:L.range,dmg:L.dmg,gfx:L.gfx,src:'L',ud:L.udShot});u.recoil=A.T;
+    sfx('LightShipShootL'+u.level,.35);
+  }else{
+    u.trot=norm(u.trot+rnd()*C.fluct-C.fluct/2);const a=u.trot-90;
+    addShot({p:u.p,x:u.x+u.len*Math.cos(rad(a)),y:u.y+u.len*Math.sin(rad(a)),a,speed:L.shotSpeed,range:L.range,dmg:L.dmg,gfx:L.gfx,src:'H',ud:L.udShot});u.recoil=A.T;
+    sfx('HeavyShipShootL'+u.level,.45);
+  }
+}
+function updateUnit(u){
+  u.radius=C.unitRadius*(u.kind==='L'?C.look.light*SQ/36:C.look.heavy*SQ/44);
+  if(u.kind==='L'){
+    if(!u.courseSet||A.T-u.lastTarget>5/pace()){
+      u.courseSet=true;u.lastTarget=A.T;
+      // like the original help text says, the flies head for the enemy base half the time (the Flash code only chased ships and units)
+      const blds=[];if(rnd()<C.lightBase)for(const row of A.grid)for(const bb of row)if(bb&&bb.p!==u.p&&hittableB(bb))blds.push({x:bb.x+SQ/2,y:bb.y+SQ/2});
+      const goods=blds.length?blds:[...A.ships.filter(s=>s.p!==u.p),...A.units.filter(o=>o.p!==u.p&&!o.remove)];
+      const t=goods[Math.floor(rnd()*goods.length)]||A.ships[other(u.p)];
+      u.r=Math.hypot(u.x-t.x,u.y-t.y)/2;u.cx=(u.x+t.x)/2;u.cy=(u.y+t.y)/2;
+      u.deg=deg(Math.atan2(u.y-u.cy,u.x-u.cx));
+      // the original's (slightly odd) per-frame angular speed formula, kept as-is
+      u.degSpeed=u.speed/Math.max(1,Math.hypot(u.r*Math.cos(rad(1))-1,u.r*Math.sin(rad(1))));
+    }
+    u.x=u.cx+Math.cos(rad(u.deg))*u.r;u.y=u.cy+Math.sin(rad(u.deg))*u.r;
+    u.deg=(u.deg+u.degSpeed*u.dir*pace())%360;u.rot=u.dir===1?u.deg+180:u.deg;
+  }else{
+    u.x+=u.vx*DT*pace();u.y+=u.vy*DT*pace();
+    if(u.y>H-F||u.y<F){u.remove=true;return}
+    if(u.inRow){
+      if((!u.movingLeft&&u.x>=W-SQ/2)||(u.movingLeft&&u.x<=SQ/2)){u.inRow=false;u.vx=0;u.vy=fwd(u.p)*u.speed}
+    }else if((u.p===0&&u.y>=u.nextRowY)||(u.p===1&&u.y<=u.nextRowY)){
+      u.nextRowY=u.y+fwd(u.p)*SQ;u.vy=0;u.inRow=true;u.movingLeft=!u.movingLeft;u.vx=u.movingLeft?-u.speed:u.speed;
+    }
+    if(A.T>=(u.nextAcq||0)||goneTarget(u.target,u.x,u.y,u.L.range)){u.nextAcq=A.T+.25;u.target=getTarget(u.x,u.y,u.L.range,u.p)}
+    if(u.target){const q=tPos(u.target);const ta=norm(deg(Math.atan2(q.y-u.y,q.x-u.x))+90);const d=norm(ta-u.trot);
+      const rs=C.rotSpeed*pace();u.aimed=Math.abs(d)<=rs;u.trot=u.aimed?ta:norm(u.trot+Math.sign(d)*rs)}
+  }
+  if(A.T>=u.nextShot&&(u.kind==='L'||(u.target&&u.aimed))){unitShoot(u);u.nextShot=A.T+waitOf(u.L)}
+}
+function killUnit(u,kamikaze){
+  if(u.remove)return;u.remove=true;
+  explode(u.x,u.y,u.kind==='L'?'small':'medium',u.p);
+  sfx(u.kind==='L'?'LightShipExplode':'HeavyShipExplode',.6);
+}
+function hitTarget(o,dmg,src,mod){
+  dmg=udDmg(other(o.p),dmg,mod);
+  if(A.st&&(o.kind==='S'?o.active:!o.remove)){const q=other(o.p),k=src+'>'+o.kind;A.st.dmgU[q][k]=(A.st.dmgU[q][k]||0)+dmg}
+  if(o.kind==='S'){
+    if(!o.active)return;o.hp-=dmg;o.flash=A.T;
+    if(o.hp<=0){reward(other(o.p),o.x,o.y,C.ship.score);shipDie(o,false)}
+  }else{
+    if(o.remove)return;o.hp-=dmg;o.flash=A.T;
+    if(o.hp<=0){killUnit(o,false);reward(other(o.p),o.x,o.y,o.score)}
+  }
+}
+function kamikaze(u){if(u.kind==='S'){reward(other(u.p),u.x,u.y,C.ship.score);shipDie(u,false)}else killUnit(u,true)}   // small ships that ram pay no bounty
+
+// ----- Ships -----
+function resetShipPos(s){
+  const m=A.mainB[s.p];
+  if(m&&!m.removed){s.x=m.x+SQ/2;s.y=m.y+SQ/2}
+  else{s.x=cxOf(W/2);s.y=s.p===0?cyOf(F+SQ*1.5):cyOf(H-F-SQ*1.5)}
+  s.vx=s.vy=0;s.snapX=s.snapY=null;s.tx=null;
+}
+const cxOf=x=>Math.max(0,Math.min(COLS-1,Math.round((x-SQ/2)/SQ)))*SQ+SQ/2;
+const cyOf=y=>F+Math.max(0,Math.min(ROWS-1,Math.round((y-F-SQ/2)/SQ)))*SQ+SQ/2;
+function respawnShip(s){
+  s.hp=C.ship.hp;s.dead=false;s.active=false;s.spawnT=A.T;s.vx=s.vy=0;s.snapX=s.snapY=null;s.tx=null;s.laser=null;s.charging=false;s.stage=0;
+  s.crash={on:true,sx:s.x,sy:s.y};sfx('MainShipRespawn',.7);
+  at(1,()=>{if(s.dead)return;s.active=true;startCharging(s)});
+}
+function startCharging(s){s.charging=true;s.chargeStart=A.T;s.stage=0}
+function shipDie(s,total){
+  if(s.dead)return;
+  if(A.st&&!total)A.st.deaths[s.p]++;
+  if(s.active||s.spawnT>=0){explode(s.x,s.y,'large',s.p);sfx('MainShipExplode')}
+  s.active=false;s.dead=true;s.laser=null;s.charging=false;s.stage=0;s.hp=C.ship.hp;s.energy=0;   // losing the ship loses the laser charge
+  if(!total)at(respawnTime(s.p),()=>{if(A.ending)return;resetShipPos(s);respawnShip(s)});
+}
+function startLaser(s,big){const L=C.ship.laser[big?1:0];s.laser={w:L.w,dmg:L.dmg,until:A.T+L.dur,big};sfx(big?'MainShipLaser2':'MainShipLaser1')}
+function shipShoot(s){
+  if(!s.active||!s.isDeployed)return;   // no shooting until your reactor is down
+  if(s.charging){
+    s.charging=false;const ct=A.T-s.chargeStart;
+    if(ct>=C.ship.laser[0].load){
+      const L=C.ship.laser[ct>=C.ship.laser[1].load?1:0];
+      s.laser={w:L.w,dmg:L.dmg,until:A.T+L.dur,big:L===C.ship.laser[1]};
+      sfx(s.laser.big?'MainShipLaser2':'MainShipLaser1');
+    }
+    s.stage=0;return;
+  }
+  if(s.laser)return;
+  if(A.T-s.lastShot>C.ship.interval){
+    s.lastShot=A.T;const a=s.p===0?90:-90;
+    addShot({p:s.p,x:s.x,y:s.y+fwd(s.p)*C.ship.turretLen,a,speed:C.ship.shotSpeed,range:C.ship.range>0?C.ship.range:H,dmg:C.ship.dmg,gfx:18,src:'S',ud:C.ship.udShot});
+    sfx('MainShipShot',.22);
+  }
+}
+function shipDeploy(s){
+  if(!s.active&&s.spawnT<0)return;
+  if(!s.isDeployed){deployFirst(s);return}
+  const b=bAt(s.x,s.y);
+  if(!b||b.type===MAIN||b.p!==s.p)return;
+  if(b.state===PRE){s.newDeploy=false;deployBuilding(b,s)}
+  else if(s.newDeploy&&b.state===READY){s.newDeploy=false;deployBuilding(b,s)}
+}
+const zoneRows=()=>Math.max(1,Math.min(ROWS,Math.ceil(ROWS*C.coreZone-1e-6)));
+const inZone=(p,r)=>(p===0?r:ROWS-1-r)<zoneRows();
+function deployFirst(s){
+  const k=cellAt(s.x,s.y);if(!k||A.grid[k.r][k.c])return;
+  const p=s.p;
+  if(!inZone(p,k.r)){if(!s.zoneT||A.T-s.zoneT>.6){s.zoneT=A.T;sfx('NoDiamondsForAction')}return}s.isDeployed=true;
+  const m=createBuilding(k.r,k.c,k.r,k.c,MAIN,p,DEPLOYED);A.mainB[p]=m;A.deployT[p]=A.T;sfx('MainBuildingBuilt');
+  const L=p===0?-1:1;
+  const made=[createBuilding(k.r,k.c,k.r+fwd(p),k.c,TURRET,p,PRE),createBuilding(k.r,k.c,k.r,k.c+L,LIGHT,p,PRE),createBuilding(k.r,k.c,k.r,k.c-L,HEAVY,p,PRE)]
+    .filter(b=>b&&b.p===p&&b.state===PRE);
+  at(.5,()=>{for(const b of made)if(!b.removed&&b.state===PRE)deployBuilding(b,null)});
+  if(A.mainB[0]&&A.mainB[1])A.countdown=false;
+}
+function mustDeploy(){
+  const n0=!A.mainB[0],n1=!A.mainB[1];
+  if(G.ai&&!(G.ais&&G.ais[1])){if(n1)chainExplosion(1,0,null);else if(n0)chainExplosion(0,1,null);return}
+  if(n0&&n1){chainExplosion(0,-1,null);A.winner=-1;shipDie(A.ships[1],true)}
+  else if(n0)chainExplosion(0,1,null);
+  else if(n1)chainExplosion(1,0,null);
+}
+function humanCtl(p){
+  const sets=G.vsCPU?[KEYS[0],KEYS[1]]:[KEYS[p]];
+  let x=0,y=0,fire=false,deploy=false;
+  for(const k of sets){if(held.has(k.up))y=-1;if(held.has(k.down))y=1;if(held.has(k.left))x=-1;if(held.has(k.right))x=1;
+    fire=fire||held.has(k.fire)||pressed.includes(k.fire);deploy=deploy||held.has(k.deploy)||pressed.includes(k.deploy)}
+  if(p===1){if(TOUCH.jx||TOUCH.jy){x=TOUCH.jx;y=TOUCH.jy}fire=fire||TOUCH.fire||TOUCH.fireTap;deploy=deploy||TOUCH.deploy||TOUCH.deployTap;
+    if(C.opt.autofire)fire=!fire}
+  return{x,y,fire,deploy};
+}
+function ctl(p){const ai=G.ais&&G.ais[p];return ai?aiCtl(ai):humanCtl(p)}
+// Movement: accelerate toward the stick's target velocity with separate accel / braking / turn-around rates
+// (fast accel + faster braking = snappy). With snapping on, any axis without input glides to the nearest square centre.
+function approach(v,t,a){return v<t?Math.min(t,v+a):Math.max(t,v-a)}
+function axisVel(v,t){
+  const M=C.move;if(M.instant)return t;
+  let a;if(t===0)a=M.decel;else if(v!==0&&Math.sign(t)!==Math.sign(v))a=M.turn;else a=Math.abs(t)>=Math.abs(v)?M.accel:M.decel;
+  return approach(v,t,a*DT);
+}
+function moveShip(s,c){
+  const M=C.move;let ix=c.x,iy=c.y;const m=Math.hypot(ix,iy);if(m>1){ix/=m;iy/=m}
+  let tx=ix*M.speed,ty=iy*M.speed;
+  if(M.snap){
+    if(ix===0){if(s.snapX==null)s.snapX=cxOf(s.x+s.vx*M.snapLead);const e=s.snapX-s.x;tx=Math.max(-M.speed,Math.min(M.speed,e*M.snapGain));
+      if(Math.abs(e)<.6&&Math.abs(s.vx)<80){s.x=s.snapX;s.vx=0;tx=0}}else s.snapX=null;
+    if(iy===0){if(s.snapY==null)s.snapY=cyOf(s.y+s.vy*M.snapLead);const e=s.snapY-s.y;ty=Math.max(-M.speed,Math.min(M.speed,e*M.snapGain));
+      if(Math.abs(e)<.6&&Math.abs(s.vy)<80){s.y=s.snapY;s.vy=0;ty=0}}else s.snapY=null;
+  }
+  s.vx=axisVel(s.vx||0,tx);s.vy=axisVel(s.vy||0,ty);
+  s.x+=s.vx*DT;s.y+=s.vy*DT;
+  const x0=M.snap?SQ/2:0,x1=M.snap?W-SQ/2:W,y0=M.snap?F+SQ/2:F,y1=M.snap?H-F-SQ/2:H-F;
+  if(s.x<x0){s.x=x0;s.vx=0}if(s.x>x1){s.x=x1;s.vx=0}if(s.y<y0){s.y=y0;s.vy=0}if(s.y>y1){s.y=y1;s.vy=0}
+}
+// Trackpad: the ship is a shadow of the thumb. Thumb deltas (scaled) move a target; the ship follows it at up to
+// maxSpeed. Partial moves accumulate, and with snapping on the ship settles on the nearest square whenever the thumb stops.
+function trackShip(s){
+  const T=C.track,M=C.move;
+  if(s.tx==null){s.tx=s.x;s.ty=s.y;s.cc=Math.round((s.x-SQ/2)/SQ);s.cr=Math.round((s.y-F-SQ/2)/SQ)}
+  s.tx+=TOUCH.tdx;s.ty+=TOUCH.tdy;TOUCH.tdx=TOUCH.tdy=0;
+  s.tx=Math.max(SQ/2,Math.min(W-SQ/2,s.tx));s.ty=Math.max(F+SQ/2,Math.min(H-F-SQ/2,s.ty));
+  let gx=s.tx,gy=s.ty;
+  if(M.snap){
+    // the ship always heads for a square centre; it only switches square once the thumb has moved
+    // clearly past the halfway line (hysteresis), so small or wobbly movements never leave it between squares
+    const h=.5+T.hyst,fc=(s.tx-SQ/2)/SQ,fr=(s.ty-F-SQ/2)/SQ;
+    if(Math.abs(fc-s.cc)>h)s.cc=Math.round(fc);if(Math.abs(fr-s.cr)>h)s.cr=Math.round(fr);
+    s.cc=Math.max(0,Math.min(COLS-1,s.cc));s.cr=Math.max(0,Math.min(ROWS-1,s.cr));
+    gx=s.cc*SQ+SQ/2;gy=F+s.cr*SQ+SQ/2;
+    if(TOUCH.joyId===null){s.tx=gx;s.ty=gy}             // thumb lifted: next touch starts from the square centre
+  }
+  const ex=gx-s.x,ey=gy-s.y,d=Math.hypot(ex,ey);
+  let step=T.maxSpeed*DT;if(M.snap)step=Math.min(step,Math.max(2.5,d*Math.min(1,M.snapGain*DT)));
+  if(d<=step){s.x=gx;s.y=gy;s.vx=s.vy=0}else{s.x+=ex/d*step;s.y+=ey/d*step;s.vx=ex/d*step/DT;s.vy=ey/d*step/DT}
+}
+function updateShip(s){
+  if(s.dead){s.prevFire=false;return}
+  s.radius=C.ship.radius*C.look.mother*SQ/68;
+  const c=ctl(s.p),human=!(G.ais&&G.ais[s.p]);
+  if(human&&s.p===1&&trackActive()&&!c.x&&!c.y)trackShip(s);else{s.tx=null;if(human&&s.p===1)TOUCH.tdx=TOUCH.tdy=0;moveShip(s,c)}
+  if(G.portrait){portraitShip(s,c,human);return}
+  if(c.fire)shipShoot(s);else if(s.prevFire&&s.active)startCharging(s);   // releasing fire starts the laser charge
+  s.prevFire=c.fire;
+  if(s.laser&&A.T>=s.laser.until)s.laser=null;
+  if(s.charging){const ct=A.T-s.chargeStart;
+    if(ct>=C.ship.laser[1].load&&s.stage<2){s.stage=2;sfx('MainShipLaser1Charge',.7)}
+    else if(ct>=C.ship.laser[0].load&&s.stage<1){s.stage=1;sfx('MainShipLaser2Charge',.7)}}
+  s.hl=bAt(s.x,s.y);if(s.hl&&s.hl.p!==s.p)s.hl=null;
+  if(c.deploy)shipDeploy(s);else s.newDeploy=true;
+}
+
+// ----- Portrait, one finger: auto-fire, hits charge the special weapon, hover to build -----
+function deployableAt(s,needCash){
+  const b=bAt(s.x,s.y);
+  if(!b||b.p!==s.p||b.type===MAIN||b.removed||!(b.state===PRE||(b.state===READY&&b.level<3)))return null;
+  return needCash&&A.scores[s.p]<C.cost?null:b;
+}
+function fireSpecial(s){
+  if(!s.active||s.laser)return;const e=s.energy||0,P=C.port;
+  if(e<C.hits.small){sfx('NoDiamondsForAction',.4);return}
+  startLaser(s,e>=C.hits.big);s.energy=0;
+}
+function portraitShip(s,c,human){
+  const P=C.port;s.charging=false;
+  if(s.laser&&A.T>=s.laser.until)s.laser=null;
+  s.hl=bAt(s.x,s.y);if(s.hl&&s.hl.p!==s.p)s.hl=null;
+  if(!human){                                              // the computer plays by the same one-finger rules
+    if(c.deploy&&!s.isDeployed)deployFirst(s);
+    else if(c.deploy&&P.tapDeploy){const b=deployableAt(s,false);if(b)deployBuilding(b,s)}
+    if(c.special)fireSpecial(s);
+  }
+  else if(TOUCH.ptap){TOUCH.ptap=false;
+    if(!s.isDeployed)deployFirst(s);                       // the first deploy always takes a tap
+    else if(P.tapDeploy){const b=deployableAt(s,false);if(b){deployBuilding(b,s);s.dcell=null}}
+    else if(P.fireOn!=='release')fireSpecial(s);}
+  if(human&&TOUCH.prel){TOUCH.prel=false;if(s.isDeployed&&!P.tapDeploy&&(s.energy||0)>=C.hits.small)fireSpecial(s)}
+  if(human&&TOUCH.plaser){TOUCH.plaser=false;fireSpecial(s)}
+  shipShoot(s);                                            // always firing
+  if(s.isDeployed&&!P.tapDeploy&&s.active){               // hover: the white circle fills, then it builds
+    const b=deployableAt(s,true);
+    if(b){if(s.dcell!==b){s.dcell=b;s.dT=A.T}else if(A.T-s.dT>=P.deployTime){deployBuilding(b,s);s.dcell=null}}
+    else s.dcell=null;
+  }else s.dcell=null;
+}
+function drawDeployCircle(T){
+  if(!G.portrait||C.port.tapDeploy)return;const s=A.ships[1];if(!s||!s.dcell||s.dead)return;
+  const b=s.dcell,k=Math.min(1,(A.T-s.dT)/Math.max(.05,C.port.deployTime)),cx=b.x+SQ/2,cy=b.y+SQ/2,r=SQ*.42;
+  ctx.save();
+  ctx.fillStyle=`rgba(255,255,255,${.28*k})`;ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fill();
+  ctx.lineWidth=5;ctx.strokeStyle='rgba(255,255,255,.18)';ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.stroke();
+  glow('#fff',10*k);ctx.strokeStyle='#fff';ctx.lineCap='round';ctx.beginPath();ctx.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+Math.PI*2*k);ctx.stroke();noGlow();
+  ctx.restore();
+}
+
+// ===== Computer opponent =====
+// Plays by the same rules and controls as a human: it only steers, fires, deploys and (portrait) fires its special.
+// Tunables live in C.ai (per difficulty); how it builds and fights comes from a strategy profile.
+// w / up: weights for building / upgrading [turret, heavy factory, light factory]
+// aggro: rows forward from its own edge it likes to fight from; ram: ram enemy buildings when ship health is below this share
+// hoard: how strongly it saves the laser for the mega laser; defend: how far it looks for threats to its base
+const STRATS={
+  balanced:{w:[1,1,1],up:[1,1,1],aggro:1,ram:.2,hoard:.5,defend:1},
+  turtle:  {w:[2.2,.6,.6],up:[2.4,.7,.7],aggro:.5,ram:0,hoard:.6,defend:1.5},
+  swarm:   {w:[.5,.6,2.2],up:[.6,.6,1.6],aggro:2,ram:.2,hoard:0,defend:.8},
+  heavy:   {w:[.6,2.2,.6],up:[.7,1.6,.6],aggro:1,ram:.2,hoard:.3,defend:.9},
+  raider:  {w:[1,.8,1.2],up:[.8,.8,.8],aggro:4,ram:1.01,hoard:0,defend:.4},
+  sniper:  {w:[1.4,.8,.8],up:[1.2,.8,.8],aggro:1,ram:0,hoard:1,defend:1},
+  upgrader:{w:[1,1,1],up:[2.4,2.4,2.4],aggro:1,ram:.2,hoard:.5,defend:1},
+  // turret rush: place the reactor close to the enemy and creep turrets forward
+  rusher:  {w:[3,.4,.4],up:[.8,.4,.4],aggro:1,ram:0,hoard:.5,defend:.6,rush:1,fwd:1},
+  // anti-rush: heavies outrange level-1 turrets, lights crash into them, mega laser down turret columns
+  breaker: {w:[.8,1.8,1.2],up:[1.6,2,1],aggro:1,ram:0,hoard:1,defend:1},
+  // holding out against a turret rush: win the turret duel in range, upgrade the front line, laser the push
+  holdout: {w:[2.6,.7,.6],up:[2.4,.8,.5],aggro:.5,ram:0,hoard:.3,defend:1.2},
+  // suicide runs: lights plus the mothership flown into the enemy reactor again and again
+  kamikaze:{w:[.7,.5,1.8],up:[.5,.5,1],aggro:3,ram:1.01,ramCore:1,hoard:0,defend:.3},
+  // going for the jugular: a thin economy and the mothership parked on the enemy reactor whenever it is left open
+  jugular: {w:[.8,.7,1.2],up:[.5,.5,.6],aggro:3,ram:.3,ramCore:1,hoard:.2,defend:.5,jug:3}
+};
+const STRAT_NAMES=Object.keys(STRATS);
+// AI knobs found by headless self-play
+const AIK={loot:1,lootDist:110,lootRisk:2.5,lootMin:1.5,adaptHard:15,adaptNormal:30,hardAdapt:false};
+// Hard adapts: what to switch to against an opponent that leans on [turrets, heavies, lights] (tuned from AI-vs-AI playtests)
+let COUNTERS={turret:'jugular',heavy:'raider',light:'breaker',mixed:'kamikaze',rush:'jugular',jug:'heavy'};
+const HARD_OPENINGS=['heavy'];
+const NORMAL_POOL=['heavy','balanced','breaker','jugular','kamikaze','swarm'];   // Normal plays one of these, picked at random   // best openers in self-play
+function newAI(p,lvl,strat){
+  const d=C.ai[lvl];
+  const st=strat||(lvl==='EASY'?'balanced':lvl==='NORMAL'?NORMAL_POOL[Math.floor(rnd()*NORMAL_POOL.length)]:HARD_OPENINGS[Math.floor(rnd()*HARD_OPENINGS.length)]);
+  return{p,lvl,d,strat:st,S:STRATS[st],adaptive:!strat&&lvl==='HARD'&&AIK.hardAdapt,rushWatch:!strat&&lvl!=='EASY',nextAdapt:20,nextRush:0,wait:false,next:0,goal:{x:W/2,y:p===0?F+60:H-F-60},
+    spot:null,build:null,buildSince:0,lastBuild:-99,tick:0,errX:0,mode:'idle',col:-1,ramT:null};
+}
+const center=b=>({x:b.x+SQ/2,y:b.y+SQ/2});
+function dangerAt(p,x,y,margin){
+  let d=0;
+  for(const row of A.grid)for(const b of row){if(!b||b.p===p||b.type!==TURRET||!b.deployedOnce||b.removed)continue;
+    const c=center(b),R=stats(TURRET)[b.level-1].range+margin;if((c.x-x)**2+(c.y-y)**2<R*R)d++}
+  for(const u of A.units)if(u.p!==p&&!u.remove&&u.kind==='H'&&(u.x-x)**2+(u.y-y)**2<(u.L.range+margin)**2)d+=.5;
+  return d;
+}
+function aiBuildValid(ai,b){
+  return b&&!b.removed&&b.p===ai.p&&A.grid[b.r][b.c]===b&&A.scores[ai.p]>=C.cost&&A.T-ai.buildSince<7&&
+    (b.state===PRE||(b.state===READY&&b.level<3&&b.type!==MAIN));
+}
+function aiPickBuild(ai){
+  const p=ai.p,d=ai.d,S=ai.S,s=A.ships[p];let best=null,bv=-1e9;const list=[];
+  const eB=A.mainB[other(p)],eM=eB&&!eB.removed?center(eB):null,myB=A.mainB[p]&&!A.mainB[p].removed?A.mainB[p]:null,myC=myB?center(myB):null;
+  const n=[0,0,0];for(const row of A.grid)for(const b of row)if(b&&b.p===p&&b.type!==MAIN&&b.state!==PRE)n[b.type]++;
+  for(const row of A.grid)for(const b of row){
+    if(!b||b.p!==p||b.removed||b.type===MAIN)continue;
+    let v;
+    if(b.state===PRE){v=(b.type===TURRET?3:2.6)*S.w[b.type];
+      if(d.smart>=2)v+=b.type===TURRET?(n[0]<(n[1]+n[2])/2?1:0):(n[b.type]<2?1.2:0)}
+    else if(b.state===READY&&b.level<3){v=(b.type===TURRET?(b.level===2?3.2:2.2):2.4+b.level*.3)*S.up[b.type];if(d.smart>=2&&b.hp<b.maxHp*.5)v+=1.5}
+    else continue;
+    const c=center(b);v-=Math.hypot(c.x-s.x,c.y-s.y)/(d.smart?260:420);
+    if(S.fwd&&eM)v+=S.fwd*3*Math.max(0,1-Math.hypot(c.x-eM.x,c.y-eM.y)/(SQ*8));
+    // under a turret rush: upgrade the turrets in the firing line first (level 2-3 outrange and outgun level 1)
+    if(ai.rushed&&d.smart>=1&&b.type===TURRET&&dangerAt(p,c.x,c.y,70)>0)v+=b.state===READY?3.5:1.5;
+    // my reactor is being worked on: turrets next to it first
+    if(myB&&d.smart>=1&&b.type===TURRET&&(A.T-(myB.shT||-99)<4||myB.hp<myB.maxHp*.7)){const dd=Math.hypot(c.x-myC.x,c.y-myC.y);if(dd<SQ*2.6)v+=2.5*(1-dd/(SQ*2.6))+.8}
+    if(d.smart>=1)v-=dangerAt(p,c.x,c.y,10)*2.5;
+    v+=rnd()*.3;
+    list.push(b);if(v>bv){bv=v;best=b}
+  }
+  if(!list.length)return null;
+  return d.smart===0?list[Math.floor(rnd()*list.length)]:best;
+}
+// the enemy mothership keeps going for my reactor (shots, lasers, rams worth half its shield + armour)
+function jugged(p){const me=A.mainB[p];return !!(me&&!me.removed&&(A.jug[p]||0)>.5*(me.maxHp+me.shMax))}
+function rushedBy(p){
+  // a rush: the enemy reactor was placed close to mine, or enemy turrets have crept into my half
+  const me=A.mainB[p],en=A.mainB[other(p)];
+  if(me&&en&&!me.removed&&!en.removed&&Math.hypot(me.r-en.r,me.c-en.c)<=7)return true;
+  let n=0;for(const row of A.grid)for(const b of row)if(b&&!b.removed&&b.p!==p&&b.type===TURRET&&b.state!==PRE&&homeHalf(p,b.r))n++;
+  return n>=3;
+}
+function aiAdapt(ai){
+  // look at what the opponent has built and switch to the counter
+  ai.rushed=rushedBy(ai.p);
+  const CT=ai.counters||COUNTERS;
+  if(jugged(ai.p)){const st=CT.jug||'raider';if(st!==ai.strat){ai.strat=st;ai.S=STRATS[st]}return}   // race them instead
+  if(ai.rushed){const st=CT.rush||'breaker';if(st!==ai.strat){ai.strat=st;ai.S=STRATS[st]}return}
+  if(!ai.adaptive)return;
+  const q=[0,0,0];
+  for(const row of A.grid)for(const b of row)if(b&&b.p!==ai.p&&b.type!==MAIN&&b.state!==PRE)q[b.type]+=b.level;
+  const tot=q[0]+q[1]+q[2];if(tot<3)return;
+  const mx=Math.max(...q),i=q.indexOf(mx);
+  const lean=mx/tot>.55?['turret','heavy','light'][i]:'mixed';
+  const st=CT[lean]||'balanced';
+  if(st!==ai.strat){ai.strat=st;ai.S=STRATS[st]}
+}
+function ownDeployableAt(p,x,y){const b=bAt(x,y);return b&&b.p===p&&b.type!==MAIN&&(b.state===PRE||(b.state===READY&&b.level<3))}
+function aiPlan(ai,s){
+  const p=ai.p,d=ai.d,S=ai.S,f=fwd(p),AK=ai.k||AIK;
+  if(ai.build&&(ai.build.removed||A.grid[ai.build.r][ai.build.c]!==ai.build))ai.build=null;
+  ai.errX=(rnd()*2-1)*d.err;
+  if(ai.adaptive&&A.T>=ai.nextAdapt){ai.nextAdapt=A.T+(ai.lvl==='HARD'?(ai.k||AIK).adaptHard:(ai.k||AIK).adaptNormal);aiAdapt(ai)}
+  else if(ai.rushWatch&&A.T>=ai.nextRush){ai.nextRush=A.T+4;ai.rushed=rushedBy(p);if(jugged(p)){const st=(ai.counters||COUNTERS).jug||'raider';if(st!==ai.strat){ai.strat=st;ai.S=STRATS[st];ai.build=null}}else if(ai.rushed){const st=(ai.counters||COUNTERS).rush||'breaker';if(st!==ai.strat){ai.strat=st;ai.S=STRATS[st];ai.build=null}}}
+  if(!s.isDeployed){
+    const eB=A.mainB[other(p)],eK=eB&&!eB.removed?eB.r*100+eB.c:-1;
+    if(!ai.spot||A.grid[ai.spot.r][ai.spot.c]||ai.spotE!==eK){
+      ai.spot=null;ai.spotE=eK;
+      if(S.rush&&eB){   // rush: a few rows in front of the enemy reactor
+        for(const D of [4,5,3,6,7,8,9])for(const dc of [0,1,-1,2,-2]){const r=eB.r-f*D,c=eB.c+dc;
+          if(!ai.spot&&r>=0&&r<ROWS&&c>=0&&c<COLS&&!A.grid[r][c]&&inZone(p,r))ai.spot={r,c}}
+      }else if(S.rush){   // enemy not down yet: go deep into its half
+        for(let i=0;i<20&&!ai.spot;i++){let k=3+Math.floor(rnd()*2);k=Math.max(k,ROWS-zoneRows());const r=p===0?ROWS-1-k:k,c=1+Math.floor(rnd()*(COLS-2));if(!A.grid[r][c]&&inZone(p,r))ai.spot={r,c}}
+      }else if(eB&&d.smart>=1){   // the enemy is already down: set up as far from its reactor as I can, near my edge
+        let bv=-1e9;for(let k=0;k<2;k++)for(let c=0;c<COLS;c++){const r=p===0?k:ROWS-1-k;if(A.grid[r][c])continue;
+          const v=Math.hypot(r-eB.r,c-eB.c)+rnd()*1.5-(c===0||c===COLS-1?1:0);if(v>bv){bv=v;ai.spot={r,c}}}
+      }
+      const c0=Math.floor(COLS*.2),span=Math.max(1,COLS-2*c0),rr0=Math.min(ROWS-1,1);
+      for(let i=0;i<40&&!ai.spot;i++){const c=c0+Math.floor(rnd()*span),k=Math.min(Math.max(0,Math.floor(ROWS/2)-2),zoneRows()-1,rr0+Math.floor(rnd()*2)),r=p===0?k:ROWS-1-k;if(!A.grid[r][c])ai.spot={r,c}}
+      if(!ai.spot)ai.spot={r:p===0?0:ROWS-1,c:Math.floor(COLS/2)};
+    }
+    ai.goal={x:ai.spot.c*SQ+SQ/2,y:F+ai.spot.r*SQ+SQ/2};ai.mode='deploy';return;
+  }
+  if(ai.build&&!aiBuildValid(ai,ai.build)){if(A.T-ai.buildSince>=7)ai.lastBuild=A.T;ai.build=null}
+  // pace builds, but never let diamonds overflow: with a nearly full bank the pause shrinks to nothing
+  const gap=d.buildGap*Math.max(0,1-Math.max(0,A.scores[p]-(C.maxDiamonds-3*C.cost))/(2*C.cost));
+  if(!ai.build&&A.scores[p]>=C.cost&&A.T-ai.lastBuild>=gap){ai.build=aiPickBuild(ai);ai.buildSince=A.T}
+  // threats near my reactor (or anywhere in my half)
+  const R=A.mainB[p]&&!A.mainB[p].removed?A.mainB[p]:null,base=R?center(R):{x:s.x,y:s.y};
+  let threat=null,td=1e9;
+  for(const u of A.units){if(u.p===p||u.remove)continue;const dd=Math.hypot(u.x-base.x,u.y-base.y);
+    const near=dd<(d.smart?280:200)*S.defend||(p===0?u.y<H/2:u.y>H/2);if(near&&dd<td&&rnd()<d.react+.2){td=dd;threat=u}}
+  {const e=A.ships[other(p)];if(R&&e.active&&d.smart>=1){const dd=Math.hypot(e.x-base.x,e.y-base.y),hit=A.T-(R.shT||-99)<2;
+    if((dd<300*Math.max(.6,S.defend)||hit&&dd<450)&&dd<td){td=dd;threat=e}}}
+  // diamond meteors: go and grab them when it is safe enough
+  if(A.met.length&&s.active){let bm=null,bv=0;
+    for(const m of A.met){if(!m.landed&&d.smart<2)continue;const dd=Math.hypot(m.x-s.x,m.y-s.y);if(dd/C.move.speed>m.until-A.T-.3)continue;
+      const v=m.n*(S.loot===undefined?1:S.loot)*AK.loot*(d.smart?1:.5)-dd/AK.lootDist-dangerAt(p,m.x,m.y,0)*AK.lootRisk*(d.smart?1:.3);if(v>bv){bv=v;bm=m}}
+    if(bm&&bv>AK.lootMin&&(!threat||td>220)){ai.goal={x:bm.x,y:bm.y};ai.mode='loot';return}}
+  if(ai.build&&(!threat||d.smart<2||td>180)){ai.goal=center(ai.build);ai.mode='build';return}
+  // ram: fly the mothership into an enemy building (it explodes for crash damage, then respawns)
+  if(S.ram>0&&s.active&&s.hp/C.ship.hp<S.ram&&(!threat||S.defend<.6)){
+    let tb=null,tv=-1e9;
+    for(const row of A.grid)for(const b of row){if(!b||b.p===p||!hittableB(b))continue;const c=center(b);
+      const v=(b.type===MAIN?(S.ramCore?30:3):b.type===TURRET?2.5:2)*(1+(1-b.hp/b.maxHp))-Math.hypot(c.x-s.x,c.y-s.y)/250;if(v>tv){tv=v;tb=b}}
+    if(tb){ai.ramT=tb;ai.goal=center(tb);ai.mode='ram';return}
+  }
+  ai.ramT=null;
+  if(threat){
+    const lead=threat.kind==='H'?(threat.vx||0)*.35:0;
+    const gy=Math.max(F+12,Math.min(H-F-12,threat.y-f*(threat.kind==='H'?150:120)));
+    ai.goal={x:Math.max(10,Math.min(W-10,threat.x+lead+ai.errX)),y:gy};ai.mode='defend';return;
+  }
+  // attack: pick the column whose first enemy building is worth shooting
+  const cand=[];let bv=0,best=-1;
+  for(let c=0;c<COLS;c++){
+    let v=0;
+    for(let k=0;k<ROWS;k++){const r=p===0?k:ROWS-1-k,b=A.grid[r][c];
+      if(b&&b.p!==p&&hittableB(b)){
+        if(b.type===MAIN){v=(d.smart?9:4)*(1+S.hoard);if(d.smart){const tot=b.maxHp+b.shMax;v*=1+2*(1-(b.hp+b.sh)/Math.max(1,tot));
+            const bc=center(b);if(!dangerAt(p,bc.x,bc.y+f*-150,0))v*=1.5+(S.jug||0)}}
+        else{v=b.type===TURRET?3:2.4;if(d.smart)v*=1+(1-b.hp/b.maxHp)}break}}
+    if(v>0){cand.push({c,v});if(v>bv){bv=v;best=c}}
+  }
+  // fighting row: S.aggro rows in from my edge, skipping my own buildings so I don't upgrade by accident while hovering
+  const edge=p===0?F+SQ/2:H-F-SQ/2;let homeY=edge+f*SQ*Math.min(ROWS-1,S.aggro);
+  if(!cand.length){const es=A.ships[other(p)];ai.goal={x:Math.max(10,Math.min(W-10,es.x+ai.errX)),y:homeY};ai.mode='hunt';return}
+  let col;
+  if(d.smart===0)col=(ai.mode==='attack'&&rnd()<.7&&cand.some(k=>k.c===ai.col))?ai.col:cand[Math.floor(rnd()*cand.length)].c;
+  else if(ai.mode==='attack'&&cand.some(k=>k.c===ai.col&&k.v>=bv*.8))col=ai.col;
+  else col=best;
+  ai.col=col;ai.mode='attack';
+  let x=col*SQ+SQ/2+ai.errX;
+  if(d.smart>=1&&dangerAt(p,x,homeY,15)>0){
+    for(let k=0;k<4&&dangerAt(p,x,homeY,15)>0&&Math.abs(homeY-edge)>1;k++)homeY-=f*SQ;   // back off out of turret range
+    for(const dx of [50,-50,100,-100]){if(!dangerAt(p,x,homeY,15))break;const c2=Math.floor((x+dx)/SQ);if(c2>=0&&c2<COLS&&cand.some(k=>k.c===c2)&&!dangerAt(p,x+dx,homeY,15)){x+=dx;break}}}
+  if(G.portrait)for(let k=0;k<3&&ownDeployableAt(p,x,homeY);k++){const ny=homeY+f*SQ;if(ny<F||ny>H-F)break;homeY=ny}
+  ai.goal={x,y:homeY};
+}
+function aiAvoid(ai,s){
+  const p=ai.p,d=ai.d;let x=0,y=0;
+  // never fly into enemy buildings (that crashes your ship) - unless ramming that one on purpose
+  for(const row of A.grid)for(const b of row){if(!b||b.p===p||!hittableB(b)||b===ai.ramT)continue;const c=center(b),dx=s.x-c.x,dy=s.y-c.y,dd=Math.hypot(dx,dy);
+    if(dd<64&&dd>0){const w=(64-dd)/64*2.4;x+=dx/dd*w;y+=dy/dd*w}}
+  for(const u of A.units){if(u.p===p||u.remove)continue;const dx=s.x-u.x,dy=s.y-u.y,dd=Math.hypot(dx,dy);
+    if(dd<75&&dd>0){const w=(75-dd)/75*(d.smart?1.6:.7);x+=dx/dd*w;y+=dy/dd*w}}
+  if(d.dodge>0&&ai.mode!=='ram')for(const sh of A.shots){if(sh.p===p)continue;const dx=s.x-sh.x,dy=s.y-sh.y,v2=sh.vx*sh.vx+sh.vy*sh.vy;if(!v2)continue;
+    const t=(dx*sh.vx+dy*sh.vy)/v2;if(t<0||t>.6)continue;const px=sh.x+sh.vx*t-s.x,py=sh.y+sh.vy*t-s.y,miss=Math.hypot(px,py);
+    if(miss<46){const n=miss||1,w=d.dodge*(46-miss)/46*1.5;x-=px/n*w;y-=py/n*w}}
+  // stay inside the field
+  if(s.y<F+20)y+=.6;if(s.y>H-F-20)y-=.6;if(s.x<20)x+=.6;if(s.x>W-20)x-=.6;
+  return{x,y};
+}
+function aiCtl(ai){
+  const s=A.ships[ai.p],d=ai.d,p=ai.p,f=fwd(p),o={x:0,y:0,fire:false,deploy:false,special:false};
+  if(s.dead)return o;
+  if(A.T>=ai.next){ai.next=A.T+d.replan*(.7+rnd()*.6);aiPlan(ai,s)}
+  const g=ai.goal,vx=g.x-s.x,vy=g.y-s.y,dist=Math.hypot(vx,vy);
+  let mx=0,my=0;if(dist>3){const k=Math.min(1,dist/35);mx=vx/dist*k;my=vy/dist*k}
+  if(ai.mode!=='deploy'){const a=aiAvoid(ai,s);mx+=a.x;my+=a.y}
+  const m=Math.hypot(mx,my);if(m>1){mx/=m;my/=m}
+  o.x=mx*d.move;o.y=my*d.move;ai.tick++;
+  if(Math.abs(o.x)<.06)o.x=0;if(Math.abs(o.y)<.06)o.y=0;   // let the ship settle on a square
+  if(ai.mode==='deploy'){
+    // against a human the computer never deploys before you do
+    const hp=other(p);let ok=ai.wait?(A.mainB[hp]&&A.T-A.deployT[hp]>=d.deployDelay):A.T>=d.deployDelay;
+    if(ai.S.rush&&!A.mainB[hp]&&A.T<3)ok=false;
+    if(d.smart>=2&&!ai.S.rush&&!A.mainB[hp]&&A.T<Math.min(8,C.deployTimeout-6))ok=false;   // Hard lets the enemy commit first, then sets up far from it
+    if(dist<10&&ok)o.deploy=ai.tick%2===0;return o}
+  if(ai.mode==='build'&&ai.build){const b=ai.build,k=cellAt(s.x,s.y);
+    if(b.state===DEPLOYING){ai.lastBuild=A.T;ai.build=null;ai.next=A.T}
+    else if(k&&k.r===b.r&&k.c===b.c)o.deploy=ai.tick%2===0}
+  // what is lined up ahead of the ship (shots go straight ahead)
+  const c=Math.floor(s.x/SQ),k=cellAt(s.x,s.y);
+  let nB=0,hasMain=false,hasU=false;
+  if(k)for(let r=k.r;r>=0&&r<ROWS;r+=f){const b=A.grid[r][c];if(b&&b.p!==p&&hittableB(b)){nB++;if(b.type===MAIN)hasMain=true}}
+  for(const u of enemiesOf(p))if(Math.abs(u.x-s.x)<d.align&&f*(u.y-s.y)>0)hasU=true;
+  if(G.portrait){
+    // portrait rules: always firing; hits charge the special, fire it when it's worth it
+    const e=s.energy||0,big=e>=C.hits.big;
+    if(e>=C.hits.small&&!s.laser){
+      const save=d.laser>=1&&ai.S.hoard>rnd()&&!big&&!(ai.mode==='defend'&&hasU);
+      if(d.laser===0)o.special=big&&(nB>0||hasU)&&rnd()<.05;
+      else if(!save&&(hasMain||nB>=2||(hasU&&ai.mode==='defend')))o.special=true;
+      else if(big&&(hasMain||nB>=1||hasU))o.special=true;
+    }
+    return o;
+  }
+  const ch=s.charging?A.T-s.chargeStart:0,need=d.laser===2?8:4;
+  if(d.laser>=1&&ch>=need&&(hasMain||nB>=2||(hasU&&d.laser===2&&ai.mode==='defend')))o.fire=true;
+  else if(d.laser===2&&s.charging&&ch>2&&ch<8&&ai.mode!=='defend')o.fire=false;        // saving up for the big laser
+  else if(d.laser===1&&s.charging&&ch>2.5&&ch<4&&ai.mode==='attack')o.fire=false;
+  else o.fire=(nB>0||hasU)&&rnd()<d.fireP;
+  return o;
+}
+
+// ----- Shots & collisions -----
+function addShot(o){o.sx=o.x;o.sy=o.y;o.vx=o.speed*Math.cos(rad(o.a));o.vy=o.speed*Math.sin(rad(o.a));o.remove=false;A.shots.push(o)}
+function addEnergy(p){const s=A.ships[p];const was=s.energy||0;s.energy=Math.min(C.hits.big,was+1+(C.underdog.charge||0)*udK(p));
+  if(G.portrait&&p===1){if(was<C.hits.small&&s.energy>=C.hits.small)sfx('MainShipLaser2Charge',.6);else if(was<C.hits.big&&s.energy>=C.hits.big)sfx('MainShipLaser1Charge',.6)}}
+const enemiesOf=p=>[...A.units.filter(u=>u.p!==p&&!u.remove),...A.ships.filter(s=>s.p!==p&&s.active)];
+function collide(){
+  for(const sh of A.shots){
+    if(sh.remove)continue;
+    const b=bAt(sh.x,sh.y);
+    if(b&&b.p!==sh.p&&hittableB(b)){if(sh.gfx===18)addEnergy(sh.p);hitBuilding(b,sh.dmg,sh.src,sh.ud);sh.remove=true;sh.hit=true;spark(sh.x,sh.y,sh.p);continue}
+    for(const o of enemiesOf(sh.p))if((sh.x-o.x)**2+(sh.y-o.y)**2<o.radius*o.radius){if(sh.gfx===18)addEnergy(sh.p);hitTarget(o,sh.dmg,sh.src,sh.ud);sh.remove=true;spark(sh.x,sh.y,sh.p);break}
+  }
+  // crash "shots" ride along with every unit and mothership
+  for(const u of [...A.units,...A.ships]){
+    if(u.kind==='S'?!u.active:u.remove)continue;
+    if(!u.crash.on)continue;
+    if((u.x-u.crash.sx)**2+(u.y-u.crash.sy)**2>C.crashRange**2){u.crash.on=false;continue}
+    const dmg=u.kind==='S'?C.ship.crash:u.crash.dmg;
+    const b=bAt(u.x,u.y);
+    if(b&&b.p!==u.p&&hittableB(b)){if(u.kind==='S'&&b.type===MAIN)A.rams[b.p]=(A.rams[b.p]||0)+1;hitBuilding(b,u.kind==='S'&&b.type===MAIN?C.ship.crashCore:dmg,'c'+u.kind,u.kind==='S'?C.ship.udCrash:u.L.udCrash);kamikaze(u);continue}
+    for(const o of enemiesOf(u.p))if(o!==u&&(u.x-o.x)**2+(u.y-o.y)**2<o.radius*o.radius){hitTarget(o,dmg,'c'+u.kind,u.kind==='S'?C.ship.udCrash:u.L.udCrash);kamikaze(u);break}
+  }
+  for(const s of A.ships){
+    if(!s.laser||!s.active)continue;
+    const L=s.laser,c=Math.floor(s.x/SQ),f=fwd(s.p);
+    const k=cellAt(s.x,s.y);
+    if(c>=0&&c<COLS&&k)for(let r=k.r;r>=0&&r<ROWS;r+=f){const b=A.grid[r][c];if(b&&b.p!==s.p&&hittableB(b))hitBuilding(b,L.dmg,'Z',C.ship.udLaser)}
+    for(const o of enemiesOf(s.p)){
+      if(Math.abs(s.x-o.x)<o.radius+L.w&&(s.p===0?o.y+o.radius>=s.y:o.y-o.radius<=s.y))hitTarget(o,L.dmg,'Z',C.ship.udLaser);
+    }
+  }
+}
+
+// ----- Diamonds -----
+const hudK=()=>Math.min(W/800,F/48);
+function slotX(k){const K=hudK();return(W/K/2-105+15+k*30)*K}
+function slotY(p){return p===0?F/2:H-F/2}
+function addSmallDiamonds(p,x,y,n){
+  for(let i=0;i<n;i++){
+    if(A.virt[p]>=C.maxDiamonds)break;
+    const k=Math.min(7,Math.floor(A.virt[p]/5));const tx=slotX(k),ty=slotY(p);
+    A.dia.push({p,x0:x+(rnd()-.5)*16,y0:y+(rnd()-.5)*16,tx,ty,t0:A.T+i*.2,dur:Math.hypot(tx-x,ty-y)/C.diamondSpeed,done:-1});
+    A.virt[p]++;
+  }
+}
+function removeDiamonds(p,n){A.scores[p]-=n;A.virt[p]-=n}
+function addDiamond(p){if(A.scores[p]<C.maxDiamonds){A.scores[p]++;sfx(A.scores[p]%5===0?'Crystal2Absorbed':'Crystal1Absorbed',.5)}}
+
+// ----- Pendulum mechanics -----
+// building levels on the board (a level-3 turret counts 3; reactors, units, blueprints and diamonds don't)
+function levelsOf(p){let m=0;for(const row of A.grid)for(const b of row)if(b&&!b.removed&&b.p===p&&b.type!==MAIN&&b.state!==PRE)m+=b.level;return m}
+function updateLead(){const a=levelsOf(0),b=levelsOf(1),t=a+b+4;A.lv=[a,b];A.lead=[(a-b)/t,(b-a)/t];
+  const n=[0,0];for(const row of A.grid)for(const x of row)if(x&&!x.removed&&x.type!==MAIN&&x.state!==PRE)n[x.p]++;A.nb=n}
+// Power drain: production time × drainMult(your own building levels). Clamped so that one more factory level always means more units overall.
+let drainKey='',drainTab=[1];
+function drainMult(L){
+  const P=C.power,k=P.start+'|'+P.full+'|'+P.cap+'|'+P.curve;
+  if(k!==drainKey){drainKey=k;drainTab=[1];
+    for(let n=1;n<=400;n++){const x=Math.max(0,Math.min(1,(n-P.start)/Math.max(1,P.full-P.start)));
+      let m=1+Math.max(0,P.cap)*Math.pow(x,Math.max(.1,P.curve));
+      if(n>1)m=Math.min(m,drainTab[n-1]*n/(n-1)*.98);drainTab.push(m)}}
+  return drainTab[Math.max(0,Math.min(400,Math.round(L)))];
+}
+// Underdog: the side behind in building levels deals more damage with everything it fires, rams or lasers.
+// how far behind side p is, as a 0..cap curve: 0 up to `start` levels behind, 1 at `full` (banked diamonds count as levels)
+function udCurve(p){const U=C.underdog,sz=q=>(A.lv[q]||0)+(U.bank?Math.floor(A.scores[q]/C.cost)*U.bank:0),D=sz(other(p))-sz(p);
+  return D<=U.start?0:Math.min(Math.max(1,U.cap),Math.pow((D-U.start)/Math.max(.5,U.full-U.start),Math.max(.1,U.curve)))}
+const udK=p=>Math.min(1,udCurve(p));   // the gentler effects stop growing at the full deficit
+function udMult(p){const U=C.underdog;return U.max>1?1+(U.max-1)*udCurve(p):1}                          // damage (off when max is 1)
+function udProd(p){const U=C.underdog;return U.prod>1?1+(U.prod-1)*udK(p):1}                         // production speed
+function respawnTime(p){const U=C.underdog,b=C.ship.respawn;let t=b;
+  if(U.respUnder>0&&udK(p)>0)t=b-(b-Math.max(1,U.respUnder))*udK(p);                                  // the underdog respawns faster
+  else if(U.respLeader>0&&udK(other(p))>0)t=b+(Math.min(7,U.respLeader)-b)*udK(other(p));             // the leader respawns slower
+  return Math.max(1,Math.min(Math.max(7,b),t))}
+const udDmg=(p,dmg,mod)=>{const m=udMult(p);return m===1?dmg:dmg*(1+(m-1)*(mod===undefined?1:mod))};
+// Bounties: fractions carry over, and a side with few buildings earns more (see eco: a few points, linear in between)
+function poorMult(p){const E=C.eco;if(!E.on)return 1;const n=A.nb?A.nb[p]:0;
+  const P=[[E.n1,E.m1],[E.n2,E.m2],[E.n3,E.m3],[E.n4,1]];if(n<=P[0][0])return P[0][1];
+  for(let i=1;i<P.length;i++)if(n<=P[i][0]){const [a,ma]=P[i-1],[b,mb]=P[i];return ma+(mb-ma)*(n-a)/Math.max(1,b-a)}
+  return 1}
+function reward(p,x,y,n){if(!(n>0))return;A.bfrac[p]+=n*poorMult(p);const w=Math.floor(A.bfrac[p]+1e-9);A.bfrac[p]-=w;if(w>0)addSmallDiamonds(p,x,y,w)}
+// reactor hits: shield first (it recharges), then armour (it doesn't), then the core gambles
+function hitReactor(b,dmg){
+  const R=C.reactor,p=b.p;
+  if(A.T-b.born<R.grace){b.shHit=A.T;return}   // start-up grace: the reactor can't be hurt yet
+  b.shT=A.T;
+  if(b.sh>0){const a=Math.min(b.sh,dmg);b.sh-=a;dmg-=a;b.shHit=A.T;if(dmg<=0){sfx('MainBuildingHit',.25);return}}
+  if(b.hp>0){b.hp=Math.max(0,b.hp-dmg);A.mainHp[p]=b.hp;baseHit(p,1);sfx('MainBuildingHit',.6);if(b.hp<=0&&b.stab<=0)destroyBuilding(b);return}
+  const ch=b.stab>0?Math.min(R.maxChance,dmg/b.stab):1;b.coreHit=A.T;
+  baseHit(p,2);sfx('MainBuildingHit',.9);
+  if(rnd()<ch)destroyBuilding(b);
+}
+// feedback: the hit side's buildings shake (and flash red on core hits); the human whose reactor it is gets a screen shake + frame
+function baseHit(p,lvl){
+  if(!A.bsh[p]||A.T-A.bsh[p].t>.12||lvl===2)A.bsh[p]={t:A.T,a:lvl===2?4:1.6};if(lvl===2)A.bflash[p]=A.T;
+  if(G.ais&&G.ais[p])return;
+  if(lvl===2){A.shake=Math.max(A.shake,.45);A.frame={t:A.T,c:'255,40,40'}}
+  else{A.shake=Math.max(A.shake,.12);if(!A.frame||A.T-A.frame.t>.3||A.frame.c!=='255,40,40')A.frame={t:A.T,c:'255,200,40'}}
+}
+function updateMeltdown(){
+  const M=C.meltdown;if(!(M.at>0)||A.T<M.at||A.ending)return;
+  if(!A.melt){A.melt=A.T;A.banner={t:A.T,txt:'MELTDOWN',sub:'Both reactors are failing'};sfx('MainBuildingExplode',.6)}
+  const d=M.rate*DT;
+  const dead=[];
+  for(const p of [0,1]){const b=A.mainB[p];if(!b||b.removed)continue;
+    if(b.hp>0){b.hp=Math.max(0,b.hp-d);A.mainHp[p]=b.hp;if(b.hp<=0&&b.stab<=0)dead.push(b)}
+    else{b.stab-=d;if(b.stab<=0)dead.push(b)}}
+  // both cores failing on the same tick: the side with fewer building levels goes first (a coin flip if equal), so meltdowns never end in a draw
+  if(dead.length===2){const [a,b]=dead,la=A.lv[a.p]||0,lb=A.lv[b.p]||0;destroyBuilding(la<lb||(la===lb&&rnd()<.5)?a:b)}
+  else if(dead.length)destroyBuilding(dead[0]);
+}
+// blueprints cut off from all of their owner's real buildings fade out (still usable until they are gone)
+const realNear=(p,r,c)=>[[0,1],[1,0],[0,-1],[-1,0]].some(([dr,dc])=>{const n=A.grid[r+dr]&&A.grid[r+dr][c+dc];return n&&n.p===p&&!n.removed&&n.state!==PRE});
+function strandCheck(p,r,c){for(const [dr,dc] of [[0,1],[1,0],[0,-1],[-1,0]]){const n=A.grid[r+dr]&&A.grid[r+dr][c+dc];
+  if(n&&n.p===p&&n.state===PRE&&!n.fadeT&&!realNear(p,n.r,n.c))n.fadeT=A.T}}
+const homeHalf=(p,r)=>p===0?r<ROWS/2:r>=ROWS/2;
+// diamond meteors
+function updateMeteors(){
+  const M=C.meteor,T=A.T;
+  if(M.every>0&&A.mainB[0]&&A.mainB[1]){
+    if(!A.nextMet)A.nextMet=T+Math.max(5,M.first);
+    if(T>=A.nextMet){A.nextMet=T+Math.max(5,M.every+(rnd()*2-1)*M.spread);
+      const side=rnd()<.5?0:1,cells=[];
+      for(let r=0;r<ROWS;r++)if(homeHalf(side,r))for(let c=0;c<COLS;c++)if(!A.grid[r][c])cells.push({r,c});
+      if(cells.length){const k=cells[Math.floor(rnd()*cells.length)],x=k.c*SQ+SQ/2,y=F+k.r*SQ+SQ/2;
+        A.met.push({x,y,n:Math.max(1,Math.round(M.count)),land:T+.9,until:T+.9+M.life,side,sx:x+(rnd()<.5?-1:1)*(120+rnd()*120),sy:F-80})}}
+  }
+  for(const m of A.met){
+    if(!m.landed&&T>=m.land){m.landed=true;explode(m.x,m.y,'medium',m.side);A.fx.push({ring:true,x:m.x,y:m.y,r:60,t0:T,life:.6,col:'159,232,255'});sfx('BuildingExplode',.35)}
+    if(!m.landed||m.gone)continue;
+    if(T>=m.until){m.gone=true;continue}
+    for(const s of A.ships)if(s.active&&(s.x-m.x)**2+(s.y-m.y)**2<(SQ*.55)**2){m.gone=true;addSmallDiamonds(s.p,m.x,m.y,m.n);sfx('Crystal2Absorbed',.7);
+      A.fx.push({ring:true,x:m.x,y:m.y,r:40,t0:T,life:.45,col:TEAM[s.p].g});break}
+  }
+  A.met=A.met.filter(m=>!m.gone);
+}
+function drawMeteors(T){
+  for(const m of A.met){
+    if(!m.landed){const k=Math.max(0,Math.min(1,1-(m.land-A.T)/.9)),x=m.sx+(m.x-m.sx)*k,y=m.sy+(m.y-m.sy)*k;
+      ctx.save();const g=ctx.createLinearGradient(m.sx+(m.x-m.sx)*Math.max(0,k-.25),m.sy+(m.y-m.sy)*Math.max(0,k-.25),x,y);
+      g.addColorStop(0,'rgba(159,232,255,0)');g.addColorStop(1,'rgba(220,250,255,.95)');ctx.strokeStyle=g;ctx.lineWidth=5;ctx.lineCap='round';
+      ctx.beginPath();ctx.moveTo(m.sx+(m.x-m.sx)*Math.max(0,k-.25),m.sy+(m.y-m.sy)*Math.max(0,k-.25));ctx.lineTo(x,y);ctx.stroke();
+      glow('#9fe8ff',16);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,5,0,7);ctx.fill();noGlow();
+      ctx.globalAlpha=.25+.5*k;ctx.strokeStyle='#9fe8ff';ctx.lineWidth=1.5;ctx.setLineDash([4,4]);ctx.beginPath();ctx.arc(m.x,m.y,SQ*.4,0,7);ctx.stroke();ctx.restore();continue}
+    const left=m.until-A.T,a=left<3?(Math.sin(A.T*14)>0?.35:1):1;
+    ctx.save();ctx.translate(m.x,m.y);ctx.globalAlpha=a;
+    glow('#9fe8ff',12+4*Math.sin(A.T*5));
+    for(let i=0;i<m.n;i++){const an=i/m.n*Math.PI*2+A.T*.8,rr_=m.n>1?11:0,x=Math.cos(an)*rr_,y=Math.sin(an)*rr_*.7;
+      ctx.fillStyle=i%2?'#c9f4ff':'#fff';ctx.beginPath();ctx.moveTo(x,y-7);ctx.lineTo(x+4.5,y);ctx.lineTo(x,y+7);ctx.lineTo(x-4.5,y);ctx.closePath();ctx.fill()}
+    noGlow();ctx.strokeStyle='rgba(159,232,255,.45)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(0,0,SQ*.45,0,Math.PI*2*Math.max(0,left/C.meteor.life));ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ----- Effects -----
+const EXP={small:{n:14,s:90,r:22,life:.5},medium:{n:26,s:130,r:34,life:.7},large:{n:40,s:170,r:48,life:.9},mega:{n:110,s:260,r:110,life:1.6}};
+function explode(x,y,kind,p){
+  const e=EXP[kind],t=TEAM[p];
+  A.fx.push({ring:true,x,y,r:e.r,t0:A.T,life:e.life*.8,col:t.g});
+  for(let i=0;i<e.n;i++){const a=rnd()*Math.PI*2,v=e.s*(.3+rnd());
+    A.fx.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t0:A.T,life:e.life*(.5+rnd()*.7),sz:1.5+rnd()*(kind==='mega'?5:3),
+      col:rnd()<.35?'255,255,255':rnd()<.5?t.g:'255,170,60'})}
+  if(kind==='mega'){A.shake=.8;for(let i=0;i<3;i++)A.fx.push({ring:true,x,y,r:e.r*(1.3+i*.5),t0:A.T+i*.15,life:1.1,col:'255,220,160'})}
+  if(kind==='large')A.shake=Math.max(A.shake,.25);
+}
+function spark(x,y,p){for(let i=0;i<4;i++){const a=rnd()*6.28,v=60+rnd()*80;A.fx.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t0:A.T,life:.2+rnd()*.15,sz:1.5,col:TEAM[p].g})}}
+
+// ----- Main simulation step (30 Hz, like the original) -----
+function step(){
+  A=G.A;A.T+=DT;const T=A.T;
+  const due=A.ev.filter(e=>e.t<=T);A.ev=A.ev.filter(e=>e.t>T);for(const e of due)e.f();
+  if(A.countdown){A.count-=DT;if(A.count<=0){A.countdown=false;mustDeploy()}}
+  for(const p of [0,1]){const m=drainMult(A.lv[p]||0)/udProd(p);   // power drain slows your own factories; being the underdog speeds them up
+    if(T>=A.nextL[p]){produce(LIGHT,p);A.nextL[p]=T+C.lightInterval*m/pace()}
+    if(T>=A.nextH[p]){produce(HEAVY,p);A.nextH[p]=T+C.heavyInterval*m/pace()}}
+  for(const s of A.ships)updateShip(s);
+  for(const u of A.units)if(!u.remove)updateUnit(u);
+  for(const row of A.grid)for(const b of row)if(b)updateBuilding(b);
+  for(const sh of A.shots){
+    sh.x+=sh.vx*DT;sh.y+=sh.vy*DT;
+    if((sh.x-sh.sx)**2+(sh.y-sh.sy)**2>sh.range*sh.range||sh.x<0||sh.x>W||sh.y<0||sh.y>H)sh.remove=true;
+  }
+  collide();
+  if(T>=A.leadT){A.leadT=T+.25;updateLead()}
+  updateMeteors();updateMeltdown();
+  A.shots=A.shots.filter(s=>!s.remove);A.units=A.units.filter(u=>!u.remove);
+  for(const d of A.dia)if(d.done<0&&T>=d.t0+d.dur){d.done=T;addDiamond(d.p)}
+  A.dia=A.dia.filter(d=>d.done<0||T-d.done<.5);
+  A.fx=A.fx.filter(f=>T-f.t0<f.life);
+  A.shake=Math.max(0,A.shake-DT);
+  pressed=[];TOUCH.fireTap=TOUCH.deployTap=false;
+}
+
+// ===== Drawing =====
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function glow(col,b){ctx.shadowColor=col;ctx.shadowBlur=b}
+function noGlow(){ctx.shadowBlur=0}
+function drawField(){
+  ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='rgba(0,102,0,0.35)';ctx.lineWidth=1;ctx.beginPath();
+  for(let c=0;c<=COLS;c++){ctx.moveTo(c*SQ+.5,F);ctx.lineTo(c*SQ+.5,H-F)}
+  for(let r=0;r<=ROWS;r++){ctx.moveTo(0,F+r*SQ+.5);ctx.lineTo(W,F+r*SQ+.5)}
+  ctx.stroke();
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if((r+c)%2===0){ctx.fillStyle='rgba(0,60,20,0.08)';ctx.fillRect(c*SQ,F+r*SQ,SQ,SQ)}
+  const hr=Math.floor(ROWS/2),odd=ROWS%2;   // each half faintly in its owner's colour
+  ctx.fillStyle=`rgba(${TEAM[0].g},.045)`;ctx.fillRect(0,F,W,hr*SQ);ctx.fillStyle=`rgba(${TEAM[1].g},.045)`;ctx.fillRect(0,F+(hr+odd)*SQ,W,hr*SQ);
+}
+function icon(type,t,level,outline,T,b){
+  // drawn centred at 0,0 in a 50px cell
+  const col=t.c,lt=t.l;
+  ctx.lineWidth=outline?1.5:2;
+  if(type===MAIN){
+    ctx.save();ctx.rotate(T*.6);
+    for(let i=0;i<4;i++){ctx.rotate(Math.PI/2);ctx.beginPath();ctx.moveTo(-5,-9);ctx.lineTo(0,-19);ctx.lineTo(5,-9);ctx.closePath();
+      if(outline){ctx.strokeStyle=col;ctx.stroke()}else{ctx.fillStyle=lt;ctx.fill()}}
+    ctx.restore();
+    ctx.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4+Math.PI/8;ctx[i?'lineTo':'moveTo'](Math.cos(a)*12,Math.sin(a)*12)}ctx.closePath();
+    if(outline){ctx.strokeStyle=col;ctx.stroke()}else{ctx.fillStyle=t.d;ctx.fill();ctx.strokeStyle=col;ctx.stroke()}
+    if(!outline){const pu=.6+.4*Math.sin(T*5);glow(col,14);ctx.fillStyle=`rgba(${t.g},${pu})`;ctx.beginPath();ctx.arc(0,0,6,0,7);ctx.fill();
+      ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,0,2.5,0,7);ctx.fill();noGlow()}
+  }else if(type===TURRET){
+    ctx.beginPath();ctx.arc(0,0,13,0,7);
+    if(outline){ctx.strokeStyle=col;ctx.stroke()}else{ctx.fillStyle='#1b222b';ctx.fill();ctx.strokeStyle=col;ctx.stroke()}
+    ctx.save();ctx.rotate(rad(b?b.rot:180*(t===TEAM[0]?1:0)));
+    const rec=b&&b.recoil?Math.max(0,1-(T-b.recoil)/.12)*4:0;
+    const bw=[5,7,9][level-1],bl=[20,25,29][level-1];
+    if(outline){ctx.strokeStyle=col;ctx.strokeRect(-bw/2,-bl+rec,bw,bl-6)}
+    else{ctx.fillStyle=lt;ctx.fillRect(-bw/2,-bl+rec,bw,bl-6);ctx.fillStyle=col;ctx.fillRect(-bw/2-1,-bl+rec,bw+2,4)}
+    ctx.beginPath();ctx.arc(0,0,7,0,7);if(outline){ctx.stroke()}else{ctx.fillStyle=col;ctx.fill()}
+    ctx.restore();
+  }else if(type===LIGHT){
+    ctx.save();ctx.rotate(outline?0:T*(2+level));
+    for(let i=0;i<3;i++){ctx.rotate(Math.PI*2/3);ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(12,-6,6,-17);ctx.quadraticCurveTo(0,-12,0,0);
+      if(outline){ctx.strokeStyle=col;ctx.stroke()}else{ctx.fillStyle=i===0?lt:col;ctx.fill()}}
+    ctx.restore();ctx.beginPath();ctx.arc(0,0,4,0,7);if(outline){ctx.strokeStyle=col;ctx.stroke()}else{ctx.fillStyle='#fff';ctx.fill()}
+  }else{
+    rr(-15,-13,30,26,5);if(outline){ctx.strokeStyle=col;ctx.stroke()}else{ctx.fillStyle='#1b222b';ctx.fill();ctx.strokeStyle=col;ctx.stroke()}
+    const open=b&&!outline?Math.max(0,1-Math.abs(T-b.door-.25)/.25):0;
+    for(let i=0;i<4;i++){const y=-8+i*5;ctx.beginPath();ctx.moveTo(-10,y-open*4*(i<2?1:-1)*0);ctx.lineTo(10,y);
+      ctx.strokeStyle=outline?col:(open>0?'#fff':lt);ctx.lineWidth=2;ctx.stroke()}
+    if(!outline&&open>0){ctx.fillStyle=`rgba(255,255,255,${open*.6})`;ctx.fillRect(-10,-10,20,20)}
+    ctx.fillStyle=outline?'transparent':col;if(!outline){ctx.fillRect(-19,-9,4,18);ctx.fillRect(15,-9,4,18)}else{ctx.strokeRect(-19,-9,4,18);ctx.strokeRect(15,-9,4,18)}
+  }
+}
+function drawBuilding(b,T){
+  const t=TEAM[b.p];let x=b.x,y=b.y;
+  if(b.slide){const k=Math.min(1,(T-b.slide.t0)/.5);const e=1-(1-k)*(1-k);x=b.slide.x0+(b.x-b.slide.x0)*e;y=b.slide.y0+(b.y-b.slide.y0)*e;if(k>=1)b.slide=null}
+  if(b.state!==PRE){const k=A.bsh[b.p];if(k){const q=(A.T-k.t)/.3;if(q<1){x+=(rnd()-.5)*2*k.a*(1-q);y+=(rnd()-.5)*2*k.a*(1-q)}}}
+  const hl=A.ships.some(s=>s.hl===b&&!s.dead);
+  ctx.save();ctx.translate(x+SQ/2,y+SQ/2);
+  if(b.state===PRE&&b.fadeT){const q=(A.T-b.fadeT)/Math.max(.1,C.bpFade);ctx.globalAlpha=Math.max(.12,1-q)*(q>.7&&Math.sin(T*14)>0?.45:1)}
+  if(b.state===PRE||(b.state===DEPLOYING&&!b.upgrading)){
+    const pu=.45+.2*Math.sin(T*4+b.c);
+    ctx.globalAlpha=hl?.95:pu;ctx.setLineDash([4,3]);ctx.strokeStyle=t.c;ctx.lineWidth=1.5;ctx.strokeRect(-21,-21,42,42);ctx.setLineDash([]);
+    ctx.fillStyle=`rgba(${t.g},${hl?.18:.06})`;ctx.fillRect(-21,-21,42,42);
+    icon(b.type,t,1,true,T,b);ctx.globalAlpha=1;
+    if(b.state===DEPLOYING){const k=Math.min(1,(T-b.buildT)/C.buildTime);
+      ctx.save();ctx.beginPath();ctx.rect(-22,22-44*k,44,44*k);ctx.clip();drawPlate(b,t,T,false);ctx.restore();
+      ctx.fillStyle='#fff';glow(t.c,10);ctx.fillRect(-22,22-44*k-1,44,2);noGlow()}
+  }else{
+    drawPlate(b,t,T,hl);
+    if(b.state===DEPLOYING){const k=Math.min(1,(T-b.buildT)/C.buildTime);glow(t.c,12);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(-22+k*0,22-44*k,44,1);noGlow();
+      ctx.fillStyle=`rgba(255,255,255,${.25*(1-k)})`;ctx.fillRect(-22,-22,44,44)}
+  }
+  if(b.flash&&T-b.flash<.1){ctx.globalCompositeOperation='lighter';ctx.fillStyle='rgba(255,255,255,0.55)';ctx.fillRect(-22,-22,44,44);ctx.globalCompositeOperation='source-over'}
+  ctx.restore();
+}
+function drawPlate(b,t,T,hl){
+  if(hl){glow(t.c,16)}
+  const g=ctx.createLinearGradient(0,-22,0,22);g.addColorStop(0,'#2a313b');g.addColorStop(1,'#0d1117');
+  rr(-22,-22,44,44,5);ctx.fillStyle=g;ctx.fill();noGlow();
+  ctx.lineWidth=2;ctx.strokeStyle=t.c;ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=1;rr(-19,-19,38,38,3);ctx.stroke();
+  icon(b.type,t,b.level,false,T,b);
+  if(b.type!==MAIN){for(let i=0;i<b.level;i++){ctx.fillStyle=t.l;ctx.fillRect(-19+i*5,-19,3,3)}}
+  const hp=b.hp/b.maxHp;
+  if(hp<1&&b.type!==MAIN){ctx.fillStyle='rgba(0,0,0,.7)';ctx.fillRect(-18,16,36,4);ctx.fillStyle=hp>.5?t.c:hp>.25?'#ffb030':'#ff3030';ctx.fillRect(-18,16,36*Math.max(0,hp),4)}
+  if(hp<.5){ctx.strokeStyle='rgba(0,0,0,.7)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-14,-10);ctx.lineTo(-6,-2);ctx.lineTo(-9,6);ctx.moveTo(12,-14);ctx.lineTo(6,-4);ctx.stroke();
+    if(rnd()<.15)A.fx.push({x:b.x+SQ/2+(rnd()-.5)*30,y:b.y+SQ/2+(rnd()-.5)*30,vx:0,vy:-20,t0:A.T,life:.6,sz:2.5,col:'90,90,90'})}
+}
+function drawShip(s,T){
+  const t=TEAM[s.p];
+  if(s.dead)return;
+  ctx.save();ctx.translate(s.x,s.y);
+  if(s.spawnT>=0&&T-s.spawnT<1){const k=(T-s.spawnT);
+    for(let i=0;i<3;i++){const r=(1-((k*1.5+i/3)%1))*55;ctx.strokeStyle=`rgba(${t.g},${.8*(1-r/55)})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.stroke()}
+    ctx.globalAlpha=k;}
+  if(s.laser){const f=fwd(s.p),end=s.p===0?H-F-s.y:F-s.y;const w=s.laser.w*(1.6+.5*Math.sin(T*60));
+    ctx.save();glow(t.c,20);ctx.fillStyle=`rgba(${t.g},.55)`;ctx.fillRect(-w*1.6,0,w*3.2,end);ctx.fillStyle='#fff';ctx.fillRect(-w/2,0,w,end);ctx.restore()}
+  ctx.scale(kMother(),kMother());ctx.rotate(s.p===0?Math.PI:0);
+  // engine flame
+  const moving=s.vx||s.vy;const fl=(moving?14:7)+Math.sin(T*40)*3;
+  glow(t.c,12);ctx.fillStyle=`rgba(${t.g},.85)`;
+  for(const ex of [-9,9]){ctx.beginPath();ctx.moveTo(ex-4,12);ctx.lineTo(ex,12+fl);ctx.lineTo(ex+4,12);ctx.fill()}
+  noGlow();
+  // wings
+  const g=ctx.createLinearGradient(0,-20,0,20);g.addColorStop(0,t.l);g.addColorStop(1,t.c);
+  ctx.fillStyle=g;ctx.beginPath();
+  ctx.moveTo(0,-22);ctx.lineTo(8,-8);ctx.lineTo(30,-14);ctx.lineTo(34,4);ctx.lineTo(16,6);ctx.lineTo(12,14);ctx.lineTo(-12,14);ctx.lineTo(-16,6);ctx.lineTo(-34,4);ctx.lineTo(-30,-14);ctx.lineTo(-8,-8);ctx.closePath();
+  ctx.fill();ctx.strokeStyle=t.d;ctx.lineWidth=1.5;ctx.stroke();
+  ctx.fillStyle=t.d;ctx.beginPath();ctx.moveTo(-26,-8);ctx.lineTo(-14,-4);ctx.lineTo(-26,0);ctx.fill();ctx.beginPath();ctx.moveTo(26,-8);ctx.lineTo(14,-4);ctx.lineTo(26,0);ctx.fill();
+  // energy core = laser charge
+  const ct=s.charging?T-s.chargeStart:0;const core=s.charging?(ct>=8?9:ct>=4?7:4+3*ct/4):3.5;
+  glow(s.charging&&ct>=4?'#fff':t.c,s.charging&&ct>=4?22:10);ctx.fillStyle=ct>=4?'#fff':t.l;ctx.beginPath();ctx.arc(0,0,core,0,7);ctx.fill();noGlow();
+  ctx.restore();
+  if(G.lastVsCPU&&s.p===1&&!s.isDeployed){ctx.save();ctx.translate(s.x,s.y-52);ctx.fillStyle='#fff';ctx.font='700 14px Rajdhani,sans-serif';ctx.textAlign='center';ctx.fillText('YOU',0,0);
+    ctx.beginPath();ctx.moveTo(-6,6);ctx.lineTo(6,6);ctx.lineTo(0,13);ctx.fill();ctx.restore()}
+  // health ring
+  ctx.save();ctx.translate(s.x,s.y);ctx.globalAlpha=s.spawnT>=0&&T-s.spawnT<1?(T-s.spawnT):1;
+  const hp=s.hp/C.ship.hp,hr=40*kMother();if(hp<1){ctx.strokeStyle='rgba(255,255,255,.15)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,hr,0,7);ctx.stroke();
+    ctx.strokeStyle=hp>.5?t.c:hp>.25?'#ffb030':'#ff3030';ctx.beginPath();ctx.arc(0,0,hr,-Math.PI/2,-Math.PI/2+Math.PI*2*hp);ctx.stroke()}
+  if(C.opt.shipRings&&!(G.ais&&G.ais[s.p]))drawShipRings(s,t,hr+7,T);
+  if(s.flash&&T-s.flash<.1){ctx.globalCompositeOperation='lighter';ctx.fillStyle='rgba(255,255,255,.5)';ctx.beginPath();ctx.arc(0,0,26,0,7);ctx.fill();ctx.globalCompositeOperation='source-over'}
+  if(T-s.noCredit<.8){const a=T-s.noCredit<.3?(T-s.noCredit)/.3:1-(T-s.noCredit-.3)/.5;ctx.globalAlpha=Math.max(0,a);
+    ctx.translate(0,s.p===0?44:-44);ctx.fillStyle='#ff3030';ctx.font='700 14px Rajdhani,sans-serif';ctx.textAlign='center';
+    ctx.beginPath();ctx.moveTo(0,-9);ctx.lineTo(6,0);ctx.lineTo(0,9);ctx.lineTo(-6,0);ctx.closePath();ctx.strokeStyle='#ff3030';ctx.lineWidth=2;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(-10,-10);ctx.lineTo(10,10);ctx.stroke()}
+  ctx.restore();
+}
+// Minimal ring UI around a player's ship: diamonds (left arc, one segment per crystal of 5) and laser charge (right arc)
+function drawShipRings(s,t,R,T){
+  const lw=3,gap=.05;ctx.lineWidth=lw;ctx.lineCap='butt';
+  // diamonds: 8 crystal segments filling from bottom-left up to top-left
+  const n=8,a0=Math.PI*.62,a1=Math.PI*1.38,seg=(a1-a0)/n,sc=A.scores[s.p];
+  for(let k=0;k<n;k++){
+    const sa=a0+k*seg+gap/2,ea=a0+(k+1)*seg-gap/2,f=Math.max(0,Math.min(1,(sc-k*5)/5));
+    ctx.strokeStyle='rgba(255,255,255,.13)';ctx.beginPath();ctx.arc(0,0,R,sa,ea);ctx.stroke();
+    if(f>0){if(f>=1)glow('#9fe8ff',6);ctx.strokeStyle=f>=1?'#e8fbff':`rgba(${t.g},.75)`;ctx.beginPath();ctx.arc(0,0,R,sa,sa+(ea-sa)*f);ctx.stroke();noGlow()}
+  }
+  // laser: segmented arc that flares outwards, one segment per hit needed (portrait) or per second of charge (landscape).
+  // Light orange = the laser, saturated orange = the mega laser.
+  const hits=G.portrait&&s.p===1,v=hits?(s.energy||0):(s.charging?A.T-s.chargeStart:0);
+  const L1=hits?C.hits.small:C.ship.laser[0].load,L2=Math.max(L1,hits?C.hits.big:C.ship.laser[1].load);
+  const nSeg=Math.max(1,Math.round(L2)),n1=Math.max(1,Math.min(nSeg,Math.round(L1)));
+  const b0=-Math.PI*.4,b1=Math.PI*.4,span=b1-b0,sa=span/nSeg,sg=nSeg>30?0:Math.min(.035,sa*.28);
+  const ready=v>=L1,full=v>=L2,r0=R-1.5;
+  const thick=a=>2+5*((b1-a)/span);                     // 2 px at the bottom, 7 px at the top
+  const wedge=(a,b)=>{ctx.beginPath();ctx.arc(0,0,r0,a,b);const N=6;
+    for(let i=N;i>=0;i--){const x=a+(b-a)*i/N,rr=r0+thick(x);ctx.lineTo(Math.cos(x)*rr,Math.sin(x)*rr)}ctx.closePath();ctx.fill()};
+  const live=s.laser?Math.max(0,(s.laser.until-A.T)/(s.laser.big?C.ship.laser[1].dur:C.ship.laser[0].dur)):0;
+  for(let i=0;i<nSeg;i++){
+    const ea=b1-i*sa-sg/2,st=b1-(i+1)*sa+sg/2;          // segment i runs from ea (lower) up to st
+    const big=i>=n1,gp=(i===n1&&sg)?sg:0;                 // a slightly wider gap where the mega laser part begins
+    ctx.fillStyle=big?'rgba(84,38,6,.9)':'rgba(70,48,22,.88)';wedge(st,ea-gp);
+    let f;
+    if(s.laser)f=Math.max(0,Math.min(1,live*nSeg-i));
+    else f=Math.max(0,Math.min(1,v-i));
+    if(f>0){
+      if(s.laser)glow('#ffd9a0',10);else if(full)glow('#ff8a1a',8+5*Math.sin(T*10));else if(ready&&!big)glow('#ffb060',7);
+      ctx.fillStyle=s.laser?'#fff1dc':big?'#ff7400':'#ffbf73';wedge(ea-gp-(ea-gp-st)*f,ea-gp);noGlow();
+    }
+  }
+  // reactor health % at the top of the rings (toward the middle of the board for the top player)
+  const mb=A.mainB[s.p];
+  if(mb&&!mb.removed){const pc=Math.max(0,Math.ceil(100*mb.hp/mb.maxHp)),y=s.p===0?R+13:-R-7,core=mb.hp<=0;
+    const txt=core?'CORE':pc+'%';
+    ctx.font='700 12px Rajdhani,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillText(txt,1,y+1);
+    ctx.fillStyle=core?(Math.sin(T*12)>0?'#ff4a4a':'#fff'):pc>60?'#bff7c8':pc>30?'#ffc04a':'#ff4a4a';ctx.fillText(txt,0,y);
+    if(mb.shMax>0){const k=mb.sh/mb.shMax,yy=y+(s.p===0?9:-9);ctx.fillStyle='rgba(0,0,0,.5)';ctx.fillRect(-14,yy-1.5,28,3);ctx.fillStyle='#5fe3ff';ctx.fillRect(-14,yy-1.5,28*k,3)}
+    ctx.textBaseline='alphabetic'}
+}
+function drawUnit(u,T){
+  const t=TEAM[u.p],sc=[1,1.15,1.3][u.level-1]*(u.kind==='L'?kLight():kHeavy());
+  ctx.save();ctx.translate(u.x,u.y);ctx.scale(sc,sc);
+  if(u.kind==='L'){
+    // "fly": body + flapping wings
+    ctx.rotate(rad(u.rot));
+    const fl=.55+.45*Math.abs(Math.sin(T*40+u.born*7));
+    ctx.fillStyle=`rgba(${t.g},.45)`;
+    for(const sx of [-1,1]){ctx.save();ctx.scale(sx,1);ctx.beginPath();ctx.ellipse(8,-1,10*fl,5,-.5,0,7);ctx.fill();ctx.restore()}
+    ctx.fillStyle=t.c;ctx.beginPath();ctx.ellipse(0,0,4.5,9,0,0,7);ctx.fill();
+    ctx.fillStyle=t.l;ctx.beginPath();ctx.arc(0,-7,3,0,7);ctx.fill();
+    glow(t.c,8);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,7,1.6,0,7);ctx.fill();noGlow();
+  }else{
+    // "elephant": bulky hull, ear pods, trunk-like cannon turret
+    ctx.rotate(u.p===0?Math.PI:0);
+    ctx.fillStyle='#232a33';rr(-14,-13,28,28,9);ctx.fill();ctx.strokeStyle=t.c;ctx.lineWidth=2;ctx.stroke();
+    ctx.fillStyle=t.c;ctx.beginPath();ctx.ellipse(-16,0,6,10,0,0,7);ctx.fill();ctx.beginPath();ctx.ellipse(16,0,6,10,0,0,7);ctx.fill();
+    ctx.fillStyle=t.d;ctx.beginPath();ctx.ellipse(-16,0,3,6,0,0,7);ctx.fill();ctx.beginPath();ctx.ellipse(16,0,3,6,0,0,7);ctx.fill();
+    ctx.rotate(u.p===0?-Math.PI:0);
+    ctx.rotate(rad(u.trot));const rec=u.recoil?Math.max(0,1-(T-u.recoil)/.12)*3:0;
+    ctx.fillStyle=t.l;ctx.fillRect(-2.5,-u.len+rec,5,u.len-4);ctx.fillStyle=t.c;ctx.beginPath();ctx.arc(0,0,7,0,7);ctx.fill();
+  }
+  ctx.restore();
+  if(u.flash&&T-u.flash<.1){ctx.globalCompositeOperation='lighter';ctx.fillStyle='rgba(255,255,255,.55)';ctx.beginPath();ctx.arc(u.x,u.y,16*sc,0,7);ctx.fill();ctx.globalCompositeOperation='source-over'}
+  if(u.kind==='H'&&u.hp<u.maxHp){const k=Math.max(0,u.hp/u.maxHp);ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(u.x-14,u.y+22,28,3);ctx.fillStyle=t.c;ctx.fillRect(u.x-14,u.y+22,28*k,3)}
+}
+function drawShot(sh){
+  const t=TEAM[sh.p];const r=sh.gfx===18?3:sh.gfx<=4?[0,0,2,2.5,3][sh.gfx]:[0,0,0,0,0,0,3,4,6][sh.gfx];
+  const len=sh.gfx===18?12:sh.gfx>=6?r*2.5:6;
+  ctx.save();ctx.translate(sh.x,sh.y);ctx.rotate(Math.atan2(sh.vy,sh.vx));glow(t.c,10);
+  ctx.fillStyle=`rgba(${t.g},.9)`;ctx.beginPath();ctx.ellipse(-len/2,0,len,r,0,0,7);ctx.fill();
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(0,0,len*.5,r*.55,0,0,7);ctx.fill();noGlow();ctx.restore();
+}
+function drawFx(T){
+  for(const f of A.fx){const k=(T-f.t0)/f.life;if(k<0)continue;
+    if(f.ring){ctx.strokeStyle=`rgba(${f.col},${.8*(1-k)})`;ctx.lineWidth=3*(1-k)+1;ctx.beginPath();ctx.arc(f.x,f.y,f.r*(.2+.8*k),0,7);ctx.stroke()}
+    else{const tt=T-f.t0;ctx.fillStyle=`rgba(${f.col},${1-k})`;ctx.beginPath();ctx.arc(f.x+f.vx*tt*(1-k*.5),f.y+f.vy*tt*(1-k*.5),f.sz*(1-k*.4),0,7);ctx.fill()}}
+}
+function drawDiamond(x,y,s,a,col){ctx.globalAlpha=a;ctx.fillStyle=col||'#bff6ff';ctx.beginPath();ctx.moveTo(x,y-s*1.4);ctx.lineTo(x+s,y);ctx.lineTo(x,y+s*1.4);ctx.lineTo(x-s,y);ctx.closePath();ctx.fill();ctx.globalAlpha=1}
+function drawDiamonds(T){
+  glow('#7fe8ff',8);
+  for(const d of A.dia){if(T<d.t0)continue;const k=Math.min(1,(T-d.t0)/d.dur),e=1-(1-k)*(1-k);
+    const a=d.done<0?1:Math.max(0,1-(T-d.done)/.5);drawDiamond(d.x0+(d.tx-d.x0)*e,d.y0+(d.ty-d.y0)*e,4,a)}
+  noGlow();
+}
+function drawBar(p,T){
+  const t=TEAM[p],y0=p===0?0:H-F,K=hudK(),BW=W/K;
+  ctx.save();ctx.translate(0,y0);
+  const g=ctx.createLinearGradient(0,0,0,F);g.addColorStop(0,'#1a2029');g.addColorStop(1,'#07090c');ctx.fillStyle=g;ctx.fillRect(0,0,W,F);
+  ctx.fillStyle=t.c;ctx.fillRect(0,p===0?F-2:0,W,2);
+  ctx.scale(K,K);ctx.translate(0,(F/K-48)/2);
+  // reactor health
+  ctx.save();ctx.translate(30,24);ctx.scale(.7,.7);icon(MAIN,t,1,false,T,null);ctx.restore();
+  const mb=A.mainB[p],armor=mb&&!mb.removed?mb.hp/mb.maxHp:(A.mainHp[p]>0?1:0),seg=20;
+  if(mb&&!mb.removed&&mb.hp<=0&&mb.maxHp>0){   // armour gone: the core is exposed
+    const k=Math.max(0,mb.stab)/Math.max(1,C.reactor.stability);ctx.fillStyle=Math.sin(T*12)>0?'#ff3030':'#7a1010';ctx.fillRect(56,14,218*k,20);
+    ctx.fillStyle='#fff';ctx.font='700 15px Rajdhani,sans-serif';ctx.textAlign='left';ctx.fillText('CORE EXPOSED',62,30)}
+  else for(let i=0;i<seg;i++){const on=i<Math.ceil(armor*seg-1e-6);ctx.fillStyle=on?(armor<.25&&Math.sin(T*10)>0?'#fff':t.c):'rgba(255,255,255,.08)';ctx.fillRect(56+i*11,14,8,20)}
+  if(mb&&!mb.removed&&mb.shMax>0){const k=mb.sh/mb.shMax;ctx.fillStyle='rgba(255,255,255,.08)';ctx.fillRect(56,8,218,4);
+    ctx.fillStyle=A.T-(mb.shHit||-9)<.15?'#fff':'#5fe3ff';ctx.fillRect(56,8,218*k,4)}
+  // crystals (each = 5 diamonds = one build/upgrade)
+  ctx.save();ctx.fillStyle=metalPat||'#777';rr(BW/2-122,6,244,36,4);ctx.fill();ctx.restore();
+  ctx.fillStyle='rgba(0,0,0,.25)';rr(BW/2-122,6,244,36,4);ctx.fill();
+  const sc=A.scores[p];
+  for(let k=0;k<8;k++){const cx=BW/2-105+15+k*30,f=Math.max(0,Math.min(1,(sc-k*5)/5));
+    drawDiamond(cx,24,9,1,'#1b1f24');
+    if(f>0){ctx.save();ctx.beginPath();ctx.rect(cx-10,24+13-26*f,20,26*f);ctx.clip();glow(t.c,f>=1?10:0);drawDiamond(cx,24,9,1,f>=1?'#e8fbff':t.l);noGlow();ctx.restore()}}
+  // laser charger
+  const s=A.ships[p],hits=G.portrait&&p===1,lx=BW-218;
+  const ct=hits?(s.energy||0):(s.charging?A.T-s.chargeStart:0),L1=hits?C.hits.small:C.ship.laser[0].load,L2=hits?C.hits.big:C.ship.laser[1].load;
+  ctx.fillStyle='rgba(255,255,255,.06)';rr(lx,12,150,24,4);ctx.fill();
+  const k1=Math.min(1,ct/L1),k2=Math.max(0,Math.min(1,(ct-L1)/Math.max(.01,L2-L1)));
+  ctx.fillStyle=`rgba(${t.g},.75)`;ctx.fillRect(lx+3,15,144*(ct<L1?k1:k2),18);
+  if(s.laser){ctx.fillStyle='#fff';ctx.fillRect(lx+3,15,144*Math.max(0,(s.laser.until-A.T)/(s.laser.big?C.ship.laser[1].dur:C.ship.laser[0].dur)),18)}
+  for(let i=0;i<2;i++){const on=ct>=(i?L2:L1);ctx.fillStyle=on?'#fff':'rgba(255,255,255,.1)';if(on)glow(t.c,12);rr(BW-56+i*22,14,16,20,3);ctx.fill();noGlow()}
+  ctx.fillStyle='rgba(220,240,255,.55)';ctx.font='700 11px Rajdhani,sans-serif';ctx.textAlign='left';
+  let lab;
+  if(G.watch)lab=TEAM[p].n+' · CPU '+(G.ais[p]?G.ais[p].lvl+' · '+G.ais[p].strat:'');
+  else if(G.lastVsCPU)lab=p===0?'CPU · '+(G.ai?G.ai.lvl:''):(isTouch()?'YOU':'YOU  move: WASD/arrows · fire ~/K · deploy 1/L');
+  else lab=isTouch()?TEAM[p].n:(p===0?'BLUE  W A S D · fire ~ · deploy 1':'RED  arrows · fire K · deploy L');
+  ctx.fillText(lab,lx-2,p===0?45:9);
+  ctx.restore();
+}
+function drawCountdown(T){
+  if(!A.countdown)return;
+  const z=zoneRows();
+  if(z<ROWS)for(const p of [0,1]){
+    if(A.mainB[p]||(G.ais&&G.ais[p]))continue;
+    const ly=p===0?F+z*SQ:F+(ROWS-z)*SQ,t=TEAM[p],a=A.ships[p],bad=a&&a.zoneT&&A.T-a.zoneT<.6;
+    ctx.fillStyle=bad?'rgba(255,40,40,.16)':'rgba(0,0,0,.32)';
+    if(p===0)ctx.fillRect(0,ly,W,H-F-ly);else ctx.fillRect(0,F,W,ly-F);
+    ctx.save();ctx.strokeStyle=t.c;ctx.lineWidth=2;ctx.setLineDash([10,7]);ctx.lineDashOffset=-T*30;ctx.beginPath();ctx.moveTo(0,ly);ctx.lineTo(W,ly);ctx.stroke();ctx.restore();
+    ctx.fillStyle=t.c;ctx.font='700 13px Rajdhani,sans-serif';ctx.textAlign='left';ctx.fillText('REACTOR ZONE',6,ly+(p===0?-6:15));
+  }
+  const n=Math.max(0,Math.ceil(A.count)),k=Math.min(1.1,uiK)*(G.lastVsCPU?.8:1);
+  ctx.save();ctx.translate(W/2,G.lastVsCPU?F+(H-2*F)*.28:H/2);ctx.scale(k,k);ctx.globalAlpha=.92;
+  ctx.fillStyle='rgba(0,0,0,.55)';rr(-180,-58,360,116,10);ctx.fill();ctx.strokeStyle='#e8b54a';ctx.lineWidth=2;ctx.stroke();
+  ctx.textAlign='center';ctx.fillStyle='#e8b54a';ctx.font='20px "Black Ops One",sans-serif';ctx.fillText('DEPLOY YOUR REACTOR',0,-26);
+  ctx.font='54px "Black Ops One",sans-serif';ctx.fillStyle=n<=5&&Math.sin(T*12)>0?'#ff5040':'#fff';ctx.fillText(String(n),0,34);
+  ctx.font='600 13px Rajdhani,sans-serif';ctx.fillStyle='#9ab';
+  const st=G.lastVsCPU?[A.mainB[0]?'CPU ready':'CPU waits for you',A.mainB[1]?'YOU ready':'YOU: '+(zoneRows()<ROWS?'fly into your zone, ':'fly to a spot, ')+(G.portrait?'tap the screen':isTouch()?'tap DEPLOY':'press 1 or L')]
+    :[0,1].map(p=>A.mainB[p]?TEAM[p].n+' ready':TEAM[p].n+': '+(isTouch()&&p===1?'tap DEPLOY':'press '+(p?'L':'1')));ctx.fillText(st.join('   ·   '),0,52);
+  ctx.restore();
+}
+function drawArena(T){
+  ctx.save();
+  if(A.shake>0){ctx.translate((rnd()-.5)*12*A.shake,(rnd()-.5)*12*A.shake)}
+  drawField();
+  for(const row of A.grid)for(const b of row)if(b&&b.state===PRE)drawBuilding(b,T);
+  for(const row of A.grid)for(const b of row)if(b&&b.state!==PRE)drawBuilding(b,T);
+  drawMeteors(T);
+  for(const u of A.units)drawUnit(u,T);
+  for(const sh of A.shots)drawShot(sh);
+  for(const s of A.ships)drawShip(s,T);
+  drawDeployCircle(T);
+  for(const p of [0,1]){const q=(A.T-A.bflash[p])/.3;if(q>=0&&q<1){ctx.fillStyle=`rgba(255,30,30,${.5*(1-q)})`;
+    for(const row of A.grid)for(const b of row)if(b&&b.p===p&&!b.removed&&b.state!==PRE)ctx.fillRect(b.x+3,b.y+3,SQ-6,SQ-6)}}
+  drawFx(T);
+  ctx.restore();
+  drawFrames(T);
+  drawBar(0,T);drawBar(1,T);
+  drawDiamonds(T);
+  drawCountdown(T);
+}
+
+function drawFrames(T){
+  const y0=F,h=ROWS*SQ;ctx.save();
+  if(A.melt){ctx.strokeStyle=`rgba(255,40,40,${.35+.25*Math.sin(T*4)})`;ctx.lineWidth=6;ctx.strokeRect(3,y0+3,W-6,h-6)}
+  if(A.frame){const q=(A.T-A.frame.t)/.6;if(q<1){ctx.strokeStyle=`rgba(${A.frame.c},${.85*(1-q)})`;ctx.lineWidth=10;ctx.strokeRect(5,y0+5,W-10,h-10)}}
+  // match clock: counts down to the meltdown
+  const M=C.meltdown;if(M.at>0&&!A.ending){const left=Math.max(0,M.at-A.T);ctx.font='700 15px Rajdhani,sans-serif';ctx.textAlign='right';
+    ctx.fillStyle=A.melt?`rgba(255,80,60,${.7+.3*Math.sin(T*6)})`:left<30?'rgba(255,190,90,.85)':'rgba(255,255,255,.45)';
+    ctx.fillText(A.melt?'MELTDOWN':Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0'),W-8,y0+h/2+5)}
+  if(A.banner){const k=A.T-A.banner.t;if(k<3.2){const a=Math.min(1,k*4,(3.2-k)*2);ctx.globalAlpha=a;ctx.textAlign='center';
+    ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(0,y0+h/2-48,W,96);
+    ctx.font='700 56px Rajdhani,sans-serif';ctx.fillStyle='#ff4a3a';ctx.fillText(A.banner.txt,W/2,y0+h/2+8);
+    ctx.font='700 18px Rajdhani,sans-serif';ctx.fillStyle='#ffd0c8';ctx.fillText(A.banner.sub,W/2,y0+h/2+34)}}
+  ctx.restore();
+}
+
+// ----- Menu / curtains -----
+const mU=()=>({x:(mouse.x-uiX)/uiK,y:(mouse.y-uiY)/uiK});
+function ui(fn){ctx.save();ctx.translate(uiX,uiY);ctx.scale(uiK,uiK);fn();ctx.restore()}
+function button(id,x,y,w,h,label,act,sel){
+  const m=mU(),hov=m.x>=x&&m.x<=x+w&&m.y>=y&&m.y<=y+h;
+  if(hov&&hoverId!==id){hoverId=id;sfx('MenuOver',.5)}
+  G.btns.push({x,y,w,h,act});
+  ctx.save();
+  rr(x,y,w,h,6);ctx.fillStyle=sel?'#e8b54a':hov?'rgba(232,181,74,.3)':'rgba(10,12,16,.85)';ctx.fill();ctx.strokeStyle='#e8b54a';ctx.lineWidth=2;ctx.stroke();
+  let fs=Math.min(26,h*.46);ctx.font=fs+'px "Black Ops One",sans-serif';while(fs>9&&ctx.measureText(label).width>w-12){fs--;ctx.font=fs+'px "Black Ops One",sans-serif'}
+  ctx.fillStyle=sel?'#111':'#e8b54a';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,x+w/2,y+h/2+1);
+  ctx.restore();return hov;
+}
+function metalPanel(y,h,flip,col){
+  ctx.save();ctx.fillStyle=metalPat||'#888';ctx.fillRect(0,y,W,h);
+  const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,flip?'rgba(0,0,0,.15)':'rgba(0,0,0,.55)');g.addColorStop(1,flip?'rgba(0,0,0,.55)':'rgba(0,0,0,.15)');ctx.fillStyle=g;ctx.fillRect(0,y,W,h);
+  for(let i=0;i<6;i++){ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(0,y+(flip?h-14-i*40:10+i*40),W,2)}
+  const ey=flip?y:y+h-10;ctx.fillStyle=col;ctx.fillRect(0,ey,W,10);
+  ctx.fillStyle='rgba(0,0,0,.35)';for(let x=-20;x<W;x+=28){ctx.beginPath();ctx.moveTo(x,ey);ctx.lineTo(x+14,ey);ctx.lineTo(x+24,ey+10);ctx.lineTo(x+10,ey+10);ctx.fill()}
+  ctx.restore();
+}
+function drawCurtains(open,T){
+  const half=H/2,off=open*(half+10);
+  const col=G.victory>=0?TEAM[G.victory].c:'#e8b54a';
+  ctx.save();ctx.translate(0,-off);metalPanel(0,half,false,col);ctx.restore();
+  ctx.save();ctx.translate(0,off);metalPanel(half,half,true,col);ctx.restore();
+  ui(()=>{
+    ctx.translate(0,-off/uiK);
+    const lx=UIW/2-215,ly=isPortraitLayout()?40:46;
+    ctx.fillStyle='rgba(0,0,0,.85)';rr(lx,ly,430,190,12);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.15)';ctx.lineWidth=2;ctx.stroke();
+    if(G.victory>=0){const t=TEAM[G.victory];ctx.textAlign='center';glow(t.c,24);ctx.fillStyle=t.c;ctx.font='64px "Black Ops One",sans-serif';ctx.fillText(t.n,UIW/2,ly+89);
+      ctx.fillStyle='#fff';ctx.font='42px "Black Ops One",sans-serif';ctx.fillText('VICTORY',UIW/2,ly+144);noGlow();
+      if(G.lastVsCPU){ctx.fillStyle='#e8b54a';ctx.font='700 18px Rajdhani,sans-serif';ctx.fillText(G.watch?TEAM[G.victory].n+' WINS (CPU vs CPU, '+G.diff+')':G.victory===1?'YOU WIN':'THE COMPUTER WINS ('+G.diff+')',UIW/2,ly+176)}}
+    else if(IMG.logo)ctx.drawImage(IMG.logo,lx+15,ly+6,400,179);
+  });
+}
+function drawReactorButton(T,scale){
+  const cx=UIW/2,cy=isPortraitLayout()?UIH*.43:298;if(scale<=0)return;const m=mU();
+  const hov=Math.hypot(m.x-cx,m.y-cy)<62&&G.mode==='menu'&&!G.overlay;
+  if(hov&&hoverId!=='start'){hoverId='start';sfx('MenuOver',.5)}
+  if(G.mode==='menu')G.btns.push({x:cx-62,y:cy-62,w:124,h:124,act:startFromMenu});
+  ctx.save();ctx.translate(cx,cy);ctx.scale(scale,scale);
+  ctx.fillStyle='#0b0e12';ctx.beginPath();ctx.arc(0,0,70,0,7);ctx.fill();ctx.strokeStyle='#e8b54a';ctx.lineWidth=4;ctx.stroke();
+  ctx.save();ctx.rotate(T*(hov?2:.8));for(let i=0;i<8;i++){ctx.rotate(Math.PI/4);ctx.fillStyle=i%2?'#38b6ff':'#ff4646';ctx.beginPath();ctx.moveTo(-8,-42);ctx.lineTo(0,-62);ctx.lineTo(8,-42);ctx.fill()}ctx.restore();
+  glow(hov?'#fff':'#e8b54a',hov?30:14);ctx.fillStyle=hov?'#e8b54a':'#1d232b';ctx.beginPath();ctx.arc(0,0,38,0,7);ctx.fill();noGlow();
+  ctx.fillStyle=hov?'#111':'#e8b54a';ctx.font='22px "Black Ops One",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('START',0,1);
+  ctx.restore();
+}
+function drawMenuUIP(){
+  const cx=UIW/2,y0=UIH*.43+92;G.vsCPU=true;
+  ['EASY','NORMAL','HARD'].forEach((d,i)=>button('d'+i,12+i*142,y0,134,64,d,()=>{G.diff=d;saveSet()},G.diff===d));
+  button('help',12,y0+74,204,58,'HELP',()=>showPages(['help1','help2','help3']));
+  button('credits',224,y0+74,204,58,'CREDITS',()=>showPages(['credits']));
+  button('params',12,y0+140,204,58,'PARAMETERS',()=>openParams());
+  button('vol',224,y0+140,204,58,'VOLUME',()=>openParams('sound'));
+  button('watch',12,y0+206,416,58,'WATCH CPU vs CPU',startWatch);
+  ctx.fillStyle='#e8b54a';ctx.textAlign='center';ctx.font='700 18px Rajdhani,sans-serif';
+  ctx.fillText('PORTRAIT MODE · VS COMPUTER',cx,y0+294);
+}
+function drawMenuUI(T){
+  if(isPortraitLayout())return drawMenuUIP();
+  const tch=isTouch(),cx=400;
+  const row=[['help','HELP',()=>showPages(['help1','help2','help3'])],['credits','CREDITS',()=>showPages(['credits'])],
+    ['params','PARAMETERS',()=>openParams()],['vol','VOLUME',()=>openParams('sound')]];
+  ctx.fillStyle='#e8b54a';ctx.textAlign='center';
+  if(tch){
+    G.vsCPU=true;
+    ['EASY','NORMAL','HARD'].forEach((d,i)=>button('d'+i,124+i*188,382,176,68,d,()=>{G.diff=d;saveSet()},G.diff===d));
+    row.forEach(([id,l,f],i)=>button(id,104+i*150,462,142,64,l,f));
+    button('watch',cx-150,534,300,48,'WATCH CPU vs CPU',startWatch);
+    return;
+  }
+  button('m1',cx-206,380,200,46,'VS COMPUTER',()=>{G.vsCPU=true;saveSet()},G.vsCPU);
+  button('m2',cx+6,380,200,46,'2 PLAYERS',()=>{G.vsCPU=false;saveSet()},!G.vsCPU);
+  if(G.vsCPU)['EASY','NORMAL','HARD'].forEach((d,i)=>button('d'+i,cx-206+i*139,434,134,44,d,()=>{G.diff=d;saveSet()},G.diff===d));
+  else{ctx.font='700 14px Rajdhani,sans-serif';ctx.fillText('BLUE: W A S D · fire ~ · deploy 1        RED: arrows · fire K · deploy L',cx,460)}
+  row.forEach(([id,l,f],i)=>button(id,cx-206+i*104,488,100,44,l,f));
+  ctx.fillStyle='#e8b54a';ctx.font='700 15px Rajdhani,sans-serif';
+  button('watch',cx+218,488,150,44,'WATCH CPU',startWatch);
+  ctx.fillText('SPACE or click START to play  ·  O: parameters',cx,556);
+  ctx.fillStyle='rgba(232,181,74,.75)';ctx.font='600 13px Rajdhani,sans-serif';
+  ctx.fillText(G.vsCPU?'You are RED (bottom). Move: WASD or arrows · fire: ~ or K · deploy: 1 or L':'2 players, one keyboard',cx,578);
+}
+function drawPauseP(){
+  const y=Math.max(20,(UIH-470)/2);
+  ctx.save();rr(8,y,424,470,12);ctx.fillStyle='rgba(12,15,20,.96)';ctx.fill();ctx.strokeStyle='#e8b54a';ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle='#e8b54a';ctx.font='34px "Black Ops One",sans-serif';ctx.textAlign='center';ctx.fillText('PAUSED',UIW/2,y+46);ctx.restore();
+  button('resume',24,y+64,392,80,'RESUME',resumeGame);
+  button('restart',24,y+154,192,66,'RESTART',startGame);
+  button('mainmenu',224,y+154,192,66,'MAIN MENU',()=>{G.paused=false;gameOver(-1)});
+  button('qsnap',24,y+230,192,66,'SNAP: '+(C.move.snap?'ON':'OFF'),()=>{C.move.snap=!C.move.snap;saveParams()},C.move.snap);
+  button('qtap',224,y+230,192,66,'TAP TO BUILD: '+(C.port.tapDeploy?'ON':'OFF'),()=>{C.port.tapDeploy=!C.port.tapDeploy;document.body.classList.toggle('tapdeploy',C.port.tapDeploy);saveParams()},C.port.tapDeploy);
+  [['phelp','HELP',()=>showPages(['help1','help2','help3'])],['pparams','PARAMETERS',()=>openParams()],['pvol','VOLUME',()=>openParams('sound')]]
+    .forEach(([id,l,f],i)=>button(id,24+i*133,y+306,126,66,l,f));
+  ctx.fillStyle='#8a9';ctx.font='600 15px Rajdhani,sans-serif';ctx.textAlign='center';ctx.fillText('tap RESUME to keep playing',UIW/2,y+410);
+}
+function drawPause(T){
+  if(isPortraitLayout())return drawPauseP();
+  ctx.save();rr(160,36,480,420,12);ctx.fillStyle='rgba(12,15,20,.96)';ctx.fill();ctx.strokeStyle='#e8b54a';ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle='#e8b54a';ctx.font='34px "Black Ops One",sans-serif';ctx.textAlign='center';ctx.fillText('PAUSED',400,82);ctx.restore();
+  button('resume',184,100,432,70,'RESUME',resumeGame);
+  button('restart',184,180,212,60,'RESTART',startGame);
+  button('mainmenu',404,180,212,60,'MAIN MENU',()=>{G.paused=false;gameOver(-1)});
+  button('qsnap',184,250,212,60,'SNAP: '+(C.move.snap?'ON':'OFF'),()=>{C.move.snap=!C.move.snap;saveParams()},C.move.snap);
+  button('qauto',404,250,212,60,'AUTO FIRE: '+(C.opt.autofire?'ON':'OFF'),()=>setAuto(!C.opt.autofire),C.opt.autofire);
+  [['phelp','HELP',()=>showPages(['help1','help2','help3'])],['pparams','PARAMETERS',()=>openParams()],['pvol','VOLUME',()=>openParams('sound')]]
+    .forEach(([id,l,f],i)=>button(id,184+i*147,320,138,60,l,f));
+  ctx.fillStyle='#8a9';ctx.font='600 14px Rajdhani,sans-serif';ctx.textAlign='center';
+  ctx.fillText(isTouch()?'tap RESUME to keep playing':'P / SPACE resume  ·  M restart  ·  S sound  ·  O parameters',400,420);
+}
+function drawOverlay(){
+  const k=G.overlay[G.page],im=IMG[k];
+  if(isPortraitLayout()){if(im)ctx.drawImage(im,10,(UIH-300)/2,420,300);ctx.fillStyle='#e8b54a';ctx.font='600 16px Rajdhani,sans-serif';ctx.textAlign='center';ctx.fillText('tap to continue',UIW/2,(UIH+300)/2+34);return}
+  if(im)ctx.drawImage(im,50,40,700,500);
+  ctx.fillStyle='#e8b54a';ctx.font='600 14px Rajdhani,sans-serif';ctx.textAlign='center';ctx.fillText(isTouch()?'tap to continue':'click or press any key to continue',400,572);
+}
+// ===== Parameters screen =====
+const LV=['Level 1','Level 2','Level 3'];
+const UNITROWS=[['hp','Building health'],['score','Diamonds dropped when destroyed'],['uHp','Ship health'],['uSpeed','Ship speed'],['crash','Crash damage'],['udCrash','Underdog × on crashes'],
+  ['dmg','Shot damage'],['udShot','Underdog × on shots'],['shotSpeed','Shot speed'],['range','Shot range'],['waitMin','Shortest wait between shots (s)'],['waitMax','Longest wait between shots (s)'],['uScore','Diamonds dropped by ship']];
+const TABS=[
+ {id:'sets',name:'Sets',custom:'sets'},
+ {id:'controls',name:'Controls',items:[
+  {k:'opt.shipRings',l:'Diamonds, laser charge & reactor health around your ship',t:'bool',h:'Left arc: crystals (5 diamonds each). Right arc: laser charge, one segment per hit (light orange = laser, deep orange = mega laser). On top: your reactor\'s health.'},
+  {k:'opt.autofire',l:'Auto fire',t:'bool',h:'Keeps shooting on its own. Hold FIRE to charge the laser, let go to fire it.'},
+  {h3:'Touch joystick'},
+  {k:'joy.mode',l:'Joystick type',t:'sel',o:[['trackpad','Trackpad – the ship copies your thumb movement'],['dynamic','Dynamic – under your thumb, follows it'],['floating','Floating – under your thumb, stays put'],['fixed','Fixed – always at the MOVE circle']]},
+  {k:'joy.range',l:'Thumb travel for full speed',u:'px',min:12,max:90,st:1,h:'How far you move your thumb from where you put it down. Shorter = snappier.'},
+  {k:'joy.dead',l:'Dead zone',u:'px',min:0,max:30,st:1,h:'Small thumb wobbles inside this distance are ignored.'},
+  {k:'joy.curve',l:'Response curve',min:.1,max:2,st:.05,h:'1 = linear. Lower reaches full speed sooner; higher gives finer slow control.'},
+  {k:'joy.dir',l:'Directions',t:'sel',o:[['8','8-way (precise)'],['4','4-way'],['analog','Analog (any angle)']]},
+  {k:'joy.swap',l:'Swap FIRE and DEPLOY buttons',t:'bool'},
+  {h3:'Trackpad control'},
+  {k:'track.pxPerSquare',l:'Thumb travel per square',u:'px',min:8,max:80,st:1,h:'How far your thumb slides to move the ship one square. Lower = faster; higher = more precise. 32 px is about 5 mm on a phone.'},
+  {k:'track.dead',l:'Minimum thumb movement',u:'px',min:0,max:30,st:1,h:'The ship ignores the thumb until it has moved this far, so resting or wobbling does nothing.'},
+  {k:'track.maxSpeed',l:'Fastest the ship can follow',u:'px/s',min:200,max:5000,st:50,h:'Caps very fast flicks. A square is 50 px.'},
+  {k:'track.hyst',l:'Square stickiness',min:0,max:.45,st:.01,h:'With snapping on, the thumb must move this much past the halfway line before the ship changes square. Higher = steadier.'}]},
+ {id:'move',name:'Ship movement',items:[
+  {k:'move.snap',l:'Snap to grid (stop centred on a square)',t:'bool',h:'Any direction you are not pushing glides to the nearest square centre.'},
+  {k:'move.speed',l:'Top speed',u:'px/s',min:60,max:900,st:10,h:'A square is 50 px.'},
+  {k:'move.accel',l:'Acceleration',u:'px/s²',min:200,max:30000,st:100,h:'Time to top speed = top speed ÷ acceleration.'},
+  {k:'move.decel',l:'Braking',u:'px/s²',min:200,max:30000,st:100},
+  {k:'move.turn',l:'Turn-around',u:'px/s²',min:200,max:40000,st:100,h:'Used when you reverse direction.'},
+  {k:'move.instant',l:'Instant movement (no acceleration at all)',t:'bool'},
+  {h3:'Snapping'},
+  {k:'move.snapGain',l:'Snap strength',min:2,max:40,st:1,h:'Higher = settles faster.'},
+  {k:'move.snapLead',l:'Snap look-ahead',u:'s',min:0,max:.3,st:.01,h:'Picks the square you would reach this many seconds ahead.'}]},
+ {id:'ship',name:'Ship combat',bal:1,items:[
+  {k:'ship.hp',l:'Ship health',min:100,max:5000,st:50},{k:'ship.radius',l:'Hit radius',u:'px',min:10,max:60,st:1},
+  {k:'ship.interval',l:'Time between shots',u:'s',min:.05,max:2,st:.05},
+  {k:'hits.small',l:'Hits to charge the laser',min:1,max:60,st:1,h:'Portrait mode: your shots that hit charge the laser.'},
+  {k:'hits.big',l:'Hits to charge the mega laser',min:2,max:90,st:1},{k:'ship.dmg',l:'Shot damage',min:10,max:2000,st:10},
+  {k:'ship.shotSpeed',l:'Shot speed',u:'px/s',min:100,max:1500,st:10},{k:'ship.range',l:'Shot range',u:'px',min:0,max:1500,st:10,h:'0 = across the whole board. 50 px = one square.'},{k:'ship.crash',l:'Crash damage',min:0,max:3000,st:50},{k:'ship.crashCore',l:'Crash damage to a reactor',min:0,max:6000,st:50,h:'A suicide run: flying your mothership into the enemy reactor.'},
+  {k:'ship.udShot',l:'Underdog × on shots',min:0,max:10,st:.1},{k:'ship.udCrash',l:'Underdog × on crashes',min:0,max:10,st:.1},{k:'ship.udLaser',l:'Underdog × on lasers',min:0,max:10,st:.1},
+  {k:'ship.respawn',l:'Respawn time',u:'s',min:0,max:10,st:.5},{k:'ship.score',l:'Diamonds dropped when destroyed',min:0,max:30,st:.5},
+  {h3:'Laser'},
+  {k:'ship.laser.0.load',l:'Charge time, laser 1',u:'s',min:.5,max:15,st:.5},{k:'ship.laser.1.load',l:'Charge time, laser 2',u:'s',min:1,max:20,st:.5},
+  {k:'ship.laser.0.dmg',l:'Damage per frame, laser 1',min:.1,max:60,st:.1},{k:'ship.laser.1.dmg',l:'Damage per frame, laser 2',min:.1,max:60,st:.1},
+  {k:'ship.laser.0.dur',l:'Duration, laser 1',u:'s',min:.2,max:5,st:.1},{k:'ship.laser.1.dur',l:'Duration, laser 2',u:'s',min:.2,max:5,st:.1},
+  {k:'ship.laser.0.w',l:'Width, laser 1',u:'px',min:1,max:30,st:1},{k:'ship.laser.1.w',l:'Width, laser 2',u:'px',min:1,max:30,st:1}]},
+ {id:'rules',name:'Rules',bal:1,items:[
+  {k:'pace',l:'Game pace',u:'× original',min:.25,max:2,st:.05,h:'Slows or speeds up production, light & heavy ship movement, fire rates and turret aiming. Shot speed and your mothership are not affected. 1 = original; try 0.7 for a calmer game.'},
+  {k:'deployTimeout',l:'Time to place your reactor',u:'s',min:5,max:90,st:1},{k:'initialScore',l:'Starting diamonds',min:0,max:200,st:1},
+  {k:'maxDiamonds',l:'Diamond cap',min:5,max:200,st:5,h:'The bar shows 8 crystals of 5.'},{k:'cost',l:'Diamonds per build / upgrade',min:0,max:40,st:1},
+  {k:'buildTime',l:'Build time',u:'s',min:.1,max:5,st:.1},
+  {k:'coreZone',l:'Reactor zone',min:.1,max:1,st:.05,pct:1,h:'How far from your own edge you may place your reactor, as a share of the rows. 100% = anywhere (the original rule).'},
+  {k:'coreTurret',l:'Turret damage to reactors',min:0,max:1,st:.05,pct:1,h:'Turrets are defensive: at 40% a reactor takes only 40% of turret damage, so a turret rush needs ships, lasers or ramming to finish the job.'},
+  {k:'lightInterval',l:'Light ships every',u:'s',min:1,max:60,st:.5},{k:'heavyInterval',l:'Heavy ships every',u:'s',min:1,max:60,st:.5},
+  {k:'diamondSpeed',l:'Diamond fly speed',u:'px/s',min:50,max:1500,st:10},{k:'unitRadius',l:'Unit hit radius',u:'px',min:5,max:60,st:1},
+  {k:'rotSpeed',l:'Turret turn speed',u:'°/frame',min:1,max:45,st:1},{k:'fluct',l:'Turret aim wobble',u:'°',min:0,max:90,st:1},
+  {k:'crashRange',l:'Crash range from spawn point',u:'px',min:100,max:3000,st:10,h:'Original quirk: ships can only ram within this distance of where they spawned.'}]},
+ {id:'pendulum',name:'Reactor & pendulum',bal:1,items:[
+  {h3:'Reactor'},
+  {k:'reactor.shield',l:'Shield',min:0,max:20000,st:50,h:'Absorbs damage first and recharges after a quiet moment.'},
+  {k:'reactor.regen',l:'Shield recharge',u:'/s',min:0,max:2000,st:5},{k:'reactor.delay',l:'Recharge starts after',u:'s',min:0,max:20,st:.5},
+  {k:'reactor.armor',l:'Armour',min:100,max:40000,st:50,h:'Never comes back.'},
+  {k:'reactor.stability',l:'Core stability',min:0,max:20000,st:50,h:'With the shield and armour gone, each hit explodes the core with chance damage ÷ stability. 0 = the reactor dies when its armour is gone.'},
+  {k:'reactor.maxChance',l:'Highest chance per hit',min:.05,max:1,st:.05,pct:1},
+  {k:'coreShip',l:'Mothership guns vs reactors',u:'×',min:0,max:10,st:.1,h:'Mothership shots and lasers do this many times their damage to reactors.'},
+  {k:'coreCrash',l:'Ship crash damage to reactors',min:0,max:1,st:.05,pct:1,h:'Share of light/heavy ship crash damage that reaches a reactor.'},
+  {k:'reactor.grace',l:'Start-up protection',u:'s',min:0,max:300,st:5,h:'A freshly placed reactor can\'t be damaged for this long.'},
+  {h3:'Meltdown'},
+  {k:'meltdown.at',l:'Starts after',u:'s',min:0,max:1200,st:10,h:'0 = never. Both reactors then lose armour, then core stability, every second.'},
+  {k:'meltdown.rate',l:'Drain',u:'/s',min:0,max:500,st:1},
+  {h3:'Power drain'},
+  {note:'Production slows as your own building levels grow (a level-3 building counts 3). One more factory always still adds production.'},
+  {k:'power.start',l:'No drain up to',u:'levels',min:0,max:60,st:1},{k:'power.full',l:'Full drain at',u:'levels',min:1,max:100,st:1},
+  {k:'power.cap',l:'Full drain',min:0,max:5,st:.05,pct:1,h:'150% = production takes 2.5× as long.'},
+  {k:'power.curve',l:'Curve',min:.1,max:6,st:.01,h:'1 = straight line; higher = little drain at first.'},
+  {h3:'Underdog'},
+  {note:'Who is behind: building levels (+ banked diamonds if set below). The effects ramp up from "starts when behind by" to "full at".'},
+  {k:'underdog.prod',l:'Underdog production speed at full deficit',u:'×',min:1,max:5,st:.05,h:'1 = off. On top of power drain; only the underdog speeds up.'},
+  {k:'underdog.respUnder',l:'Underdog respawn at full deficit',u:'s',min:0,max:10,st:.5,h:'0 = off. Never below 1 s.'},
+  {k:'underdog.respLeader',l:'Leader respawn at full lead',u:'s',min:0,max:7,st:.5,h:'0 = off. Never above 7 s.'},
+  {k:'underdog.charge',l:'Underdog extra laser charge per hit',min:0,max:5,st:.05,pct:1,h:'100% = every hit counts double at the full deficit.'},
+  {k:'underdog.max',l:'Underdog damage at full deficit',u:'×',min:1,max:100,st:.1,h:'1 = off. Each damage number has its own "underdog ×" in the ship, turret and factory tabs.'},
+  {k:'underdog.start',l:'Starts when behind by',u:'levels',min:0,max:40,st:1},{k:'underdog.full',l:'Full at',u:'levels behind',min:1,max:60,st:1},
+  {k:'underdog.curve',l:'Curve',min:.1,max:8,st:.1},{k:'underdog.bank',l:'Banked diamonds count as levels',min:0,max:2,st:.1,h:'1 = every 5 diamonds in the bank count as one building level, so hoarding doesn\'t make you the underdog.'},{k:'underdog.cap',l:'Keeps growing past full up to',u:'× the full bonus',min:1,max:50,st:.5},
+  {h3:'Bounty when you have few buildings'},
+  {k:'eco.on',l:'Bounty bonus for few buildings',t:'bool',h:'Your kill bounties are multiplied while you own few buildings (smoothly in between the points).'},
+  {k:'eco.n1',l:'Point 1: at or below',u:'buildings',min:0,max:40,st:1},{k:'eco.m1',l:'Point 1 multiplier',u:'×',min:1,max:10,st:.1},
+  {k:'eco.n2',l:'Point 2: at',u:'buildings',min:0,max:40,st:1},{k:'eco.m2',l:'Point 2 multiplier',u:'×',min:1,max:10,st:.1},
+  {k:'eco.n3',l:'Point 3: at',u:'buildings',min:0,max:40,st:1},{k:'eco.m3',l:'Point 3 multiplier',u:'×',min:1,max:10,st:.1},
+  {k:'eco.n4',l:'Back to ×1 at',u:'buildings',min:1,max:60,st:1},
+  {h3:'Blueprints'},
+  {k:'bpFade',l:'Cut-off blueprints fade over',u:'s',min:0,max:60,st:1},
+  {h3:'Diamond meteors'},
+  {k:'meteor.every',l:'A meteor every',u:'s',min:0,max:180,st:1,h:'0 = no meteors.'},
+  {k:'meteor.count',l:'Diamonds per meteor',min:1,max:20,st:1},{k:'meteor.life',l:'Crystals last',u:'s',min:3,max:60,st:1}]},
+ {id:'turret',name:'Turret',bal:1,table:'turret',cols:LV,rows:[['hp','Health'],['score','Diamonds dropped'],['range','Range'],['dmg','Shot damage'],['ud','Underdog × on damage'],['shotSpeed','Shot speed'],['waitMin','Shortest wait between shots (s)'],['waitMax','Longest wait between shots (s)'],['len','Cannon length']]},
+ {id:'light',name:'Light factory',bal:1,table:'light',cols:LV,rows:UNITROWS},
+ {id:'heavy',name:'Heavy factory',bal:1,table:'heavy',cols:LV,rows:UNITROWS.concat([['len','Cannon length']])},
+ {id:'ai',name:'Computer',bal:1,table:'ai',cols:['EASY','NORMAL','HARD'],note:'Changes apply to the next game.',rows:[['deployDelay','Waits this long after you deploy (s)'],['replan','Thinks every (s)'],['err','Aim error (px)'],['move','Stick strength (0–1)'],
+   ['buildGap','Pause between builds (s)'],['laser','Laser use (0–2)'],['dodge','Dodging'],['align','Fires when this close in line (px)'],['fireP','Trigger discipline (0–1)'],['react','Threat awareness (0–1)'],['smart','Tactics (0–2)']]},
+ {id:'grid',name:'Grid & size',items:[
+  {h3:'Ship sizes (in squares)'},
+  {k:'look.mother',l:'Mothership width',u:'squares',min:.4,max:3,st:.05,h:'Hit area grows and shrinks with it. Can be changed during a game.'},
+  {k:'look.light',l:'Light ship width',u:'squares',min:.2,max:2,st:.02,h:'At level 1; levels 2 and 3 are 15% and 30% bigger.'},
+  {k:'look.heavy',l:'Heavy ship width',u:'squares',min:.3,max:2.5,st:.02,h:'At level 1; levels 2 and 3 are 15% and 30% bigger.'},
+  {h3:'Grid'},
+  {k:'grid.cols',l:'Columns',min:6,max:30,st:1,grid:1},{k:'grid.rows',l:'Rows',min:5,max:20,st:1,grid:1},
+  {k:'grid.hud',l:'Info bar height',u:'px',min:28,max:60,st:1,grid:1,h:'Thinner bars leave more room for the squares.'},
+  {note:'The screen is sized to the grid, so every square is as big as your screen allows. Fewer columns or rows = bigger squares; ship sizes above are measured in squares, so they grow with them.'}]},
+ {id:'portrait',name:'Portrait mode',items:[
+  {note:'Hold your phone upright when you start a game to play with one finger: drag to move, tap to act. Your ship fires on its own, and every hit charges the laser.'},
+  {k:'port.ctrl',l:'Movement control',t:'sel',o:[['trackpad','Trackpad – the ship copies your thumb movement'],['joystick','Joystick (uses the Controls tab settings)']]},
+  {k:'port.deployTime',l:'Hover time to build',u:'s',min:.3,max:8,st:.1,h:'How long the white circle takes to fill while you hover a blueprint or one of your buildings.'},
+  {k:'port.fireOn',l:'Fire a charged laser by',t:'sel',o:[['release','Lifting your finger'],['tap','Tapping']]},
+  {k:'port.tapDeploy',l:'Build with a tap instead',t:'bool',h:'Tap on a blueprint to build; the laser gets its own button.'},
+  {k:'port.tapMax',l:'Longest tap',u:'s',min:.1,max:.6,st:.02,h:'A touch shorter than this that barely moves counts as a tap.'},
+  {k:'port.tapSlop',l:'Tap wiggle allowance',u:'px',min:4,max:40,st:1},
+  {h3:'Layout (main menu only)'},
+  {k:'port.cols',l:'Columns',min:5,max:14,st:1,grid:1},
+  {k:'port.finger',l:'Finger space at the bottom',min:.1,max:.45,st:.01,pct:1,grid:1},
+  {k:'port.hud',l:'Info bar height',u:'px',min:20,max:60,st:1,grid:1}]},
+ {id:'sound',name:'Volume',items:[
+  {k:'snd.master',l:'Master volume',min:0,max:1,st:.05,pct:1},{k:'snd.music',l:'Music',min:0,max:1,st:.05,pct:1},{k:'snd.sfx',l:'Sound effects',min:0,max:1,st:.05,pct:1},
+  {k:'snd.mute',l:'Mute everything',t:'bool'}]}
+];
+const pEl=document.getElementById('params'),pTabs=document.getElementById('ptabs'),pBody=document.getElementById('pbody'),pFoot=document.getElementById('pfoot');
+const getP=(k,o=C)=>k.split('.').reduce((a,x)=>a[x],o);
+function setP(k,v){const ks=k.split('.'),last=ks.pop();ks.reduce((a,x)=>a[x],C)[last]=v}
+const fmtN=v=>String(+(+v).toFixed(3));
+function numRow(it,dis){
+  const v=getP(it.k),pc=it.pct?100:1,d=dis?'disabled':'';
+  return `<div class="prow"><span>${it.l}${it.u?` <small style="display:inline">(${it.u})</small>`:''}${it.h?`<small>${it.h}</small>`:''}</span>
+    <input type="range" data-k="${it.k}" ${it.pct?'data-pct="1"':''} min="${it.min*pc}" max="${it.max*pc}" step="${it.st*pc}" value="${v*pc}" ${d}>
+    <input type="number" data-k="${it.k}" ${it.pct?'data-pct="1"':''} step="any" inputmode="decimal" value="${fmtN(v*pc)}" ${d}></div>`;
+}
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let setMsg='',setMsgErr=false,setJson='';
+function renderSets(){
+  const x=curSet(),opts=SETS.sets.map(o=>`<option value="${o.id}" ${o.id===x.id?'selected':''}>${esc(o.name)}${o.locked?' 🔒':''}</option>`).join('');
+  const others=SETS.sets.filter(o=>o.id!==x.id).map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join('');
+  return `<p class="pnote">A set holds the game balance: health, damage, ranges, firing, economy, laser hits and the computer players. Controls, layout and volume are shared by every set.</p>
+  <div class="prow s"><span>Playing with</span><select id="setSel">${opts}</select></div>
+  <div class="prow s"><span>Name${x.locked?'<small>The original values are read-only. Make a copy to change them.</small>':''}</span><input type="text" id="setName" maxlength="32" value="${esc(x.name)}" ${x.locked?'disabled':''}></div>
+  <div class="pbtns"><button class="pb" type="button" data-a="new">New set (copy of this one)</button>
+    ${x.locked?'':`<button class="pb" type="button" data-a="reset">Reset to built-in values</button><button class="pb" type="button" data-a="del">Delete this set</button>`}</div>
+  ${x.locked?'':`<div class="prow s"><span>Make this set a copy of</span><span style="display:flex;gap:8px;align-items:center"><select id="setFrom">${others}</select><button class="pb" type="button" data-a="copyfrom">Copy</button></span></div>`}
+  <h3>Save &amp; load (JSON)</h3>
+  <div class="pbtns"><button class="pb" type="button" data-a="exp1">Export this set</button><button class="pb" type="button" data-a="expAll">Export all sets</button>
+    <button class="pb" type="button" data-a="copy">Copy text</button></div>
+  <textarea id="setJson" spellcheck="false" placeholder="Exported JSON shows up here. To load a set, paste its JSON here and press Import, or pick a file.">${esc(setJson)}</textarea>
+  <div class="pbtns"><button class="pb" type="button" data-a="imp">Import</button><label class="pb" style="display:inline-flex;align-items:center;cursor:pointer">Load file…<input type="file" id="setFile" accept=".json,application/json,text/plain" hidden></label></div>
+  <p class="pnote setmsg ${setMsgErr?'err':''}">${esc(setMsg)}</p>`;
+}
+function renderParams(){
+  const tab=TABS.find(t=>t.id===G.ptab)||TABS[0];
+  pTabs.innerHTML=TABS.map(t=>`<button type="button" role="tab" data-t="${t.id}" aria-selected="${t.id===tab.id}">${t.name}</button>`).join('');
+  const lockGrid=G.mode!=='menu'&&tab.items&&tab.items.some(it=>it.grid);
+  const lockSet=tab.bal&&curSet().locked;
+  let h=lockGrid?'<p class="pwarn">Grid and layout settings can only be changed from the main menu.</p>':'';
+  if(tab.bal)h+=`<div class="setbar">Set: <b>${esc(curSet().name)}</b>${lockSet?' · read-only <button class="pb" type="button" data-a="dup">Make an editable copy</button>':''}</div>`;
+  if(tab.custom==='sets')h+=renderSets();
+  if(tab.note)h+=`<p class="pnote">${tab.note}</p>`;
+  if(tab.items)for(const it of tab.items){
+    if(it.h3){h+=`<h3>${it.h3}</h3>`;continue}
+    if(it.note){h+=`<p class="pnote">${it.note}</p>`;continue}
+    const dis=lockSet?'disabled':'';
+    if(it.t==='bool')h+=`<label class="prow b"><span>${it.l}${it.h?`<small>${it.h}</small>`:''}</span><input type="checkbox" data-k="${it.k}" ${getP(it.k)?'checked':''} ${dis}></label>`;
+    else if(it.t==='sel')h+=`<div class="prow s"><span>${it.l}</span><select data-k="${it.k}" ${dis}>${it.o.map(([v,l])=>`<option value="${v}" ${getP(it.k)===v?'selected':''}>${l}</option>`).join('')}</select></div>`;
+    else h+=numRow(it,(it.grid&&lockGrid)||lockSet);
+  }
+  if(tab.table){
+    const base=C[tab.table],keys=Array.isArray(base)?[0,1,2]:tab.cols;
+    h+=`<table class="pt"><tr><th></th>${tab.cols.map(c=>`<th>${c}</th>`).join('')}</tr>`+
+      tab.rows.map(([f,l])=>`<tr><td>${l}</td>${keys.map(k=>`<td><input type="number" step="any" inputmode="decimal" data-k="${tab.table}.${k}.${f}" value="${fmtN(base[k][f])}" ${lockSet?'disabled':''}></td>`).join('')}</tr>`).join('')+'</table>';
+  }
+  pBody.innerHTML=h;
+  pFoot.textContent=G.mode==='play'?'Game paused · changes apply right away':'Saved automatically on this device';
+  document.getElementById('preset').hidden=!!tab.custom;
+}
+// ----- set actions -----
+function uniqName(n){let k=2,m=n;while(SETS.sets.some(o=>o.name===m))m=n+' '+(k++);return m}
+function newSetId(){let k=1;while(SETS.sets.some(o=>o.id==='c'+k))k++;return 'c'+k}
+function addSet(name,vals,base){const o={id:newSetId(),name:uniqName(String(name||'Custom').slice(0,32)),base:base||'spec',v:withBal(vals)};SETS.sets.push(o);return o}
+function selectSet(id){SETS.active=id;applySet();saveSets()}
+function flash(m,err){setMsg=m;setMsgErr=!!err}
+function exportObj(all){
+  const one=o=>({name:o.name,values:clone(setVals(o))});
+  return all?{game:'DEPLOY!',kind:'parameter-sets',version:1,sets:SETS.sets.map(one)}:Object.assign({game:'DEPLOY!',kind:'parameter-set',version:1},one(curSet()));
+}
+function importText(txt){
+  let d;try{d=JSON.parse(txt)}catch(e){flash('That is not valid JSON.',1);return}
+  const list=Array.isArray(d)?d:Array.isArray(d.sets)?d.sets:[d];let last=null,n=0;
+  for(const it of list){
+    if(!it||typeof it!=='object')continue;
+    const vals=it.values&&typeof it.values==='object'?it.values:BAL_KEYS.some(k=>k in it)?it:null;   // also accepts a bare balance object
+    if(!vals)continue;last=addSet(it.name||'Imported',vals,'spec');n++;
+  }
+  if(!n){flash('No parameter set found in that JSON.',1);return}
+  selectSet(last.id);flash(n===1?`Imported “${last.name}” and switched to it.`:`Imported ${n} sets. Now playing with “${last.name}”.`);
+}
+pBody.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,x=curSet();
+  if(a==='new'||a==='dup'){const o=addSet((x.locked?'My ':'')+x.name+(x.locked?'':' copy'),setVals(x),x.locked?'orig':x.base);selectSet(o.id);flash(`Created “${o.name}”.`);if(a==='dup')G.ptab='sets'}
+  else if(a==='del'){if(x.locked)return;if(!confirmDel){confirmDel=true;b.textContent='Tap again to delete';setTimeout(()=>{confirmDel=false},2500);return}
+    confirmDel=false;SETS.sets=SETS.sets.filter(o=>o!==x);selectSet((SETS.sets.find(o=>!o.locked)||SETS.sets[0]).id);flash(`Deleted “${x.name}”.`)}
+  else if(a==='reset'){if(x.locked)return;x.v=clone(BASES[x.base]||BAL_SPEC);x.edited=false;applySet();saveSets();flash('Back to the built-in values for this set.')}
+  else if(a==='copyfrom'){const from=SETS.sets.find(o=>o.id===document.getElementById('setFrom').value);if(!from||x.locked)return;
+    x.v=clone(setVals(from));applySet();saveSets();flash(`“${x.name}” now has the same values as “${from.name}”.`)}
+  else if(a==='exp1'||a==='expAll'){setJson=JSON.stringify(exportObj(a==='expAll'),null,1);flash('Copy the text below and keep it somewhere safe.')}
+  else if(a==='copy'){const ta=document.getElementById('setJson');setJson=ta.value;
+    const done=()=>{flash('Copied.');renderParams()};
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(ta.value).then(done,()=>{ta.select();try{document.execCommand('copy');done()}catch(e){flash('Select the text and copy it by hand.',1);renderParams()}});
+    else{ta.select();try{document.execCommand('copy');flash('Copied.')}catch(e){flash('Select the text and copy it by hand.',1)}renderParams()}
+    return}
+  else if(a==='imp'){setJson=document.getElementById('setJson').value;importText(setJson)}
+  else return;
+  renderParams();
+});
+let confirmDel=false;
+pBody.addEventListener('change',e=>{
+  const el=e.target;
+  if(el.id==='setSel'){selectSet(el.value);flash(`Now playing with “${curSet().name}”.`);renderParams()}
+  else if(el.id==='setName'){const x=curSet();if(x.locked)return;const n=el.value.trim().slice(0,32);if(n&&n!==x.name){x.name=uniqName(n);saveSets()}renderParams()}
+  else if(el.id==='setFile'&&el.files&&el.files[0]){const r=new FileReader();r.onload=()=>{setJson=String(r.result);importText(setJson);renderParams()};r.readAsText(el.files[0])}
+});
+function onParam(k){
+  if(isBalKey(k))captureSet();
+  if(k.startsWith('snd.'))applyVolume();
+  if((k.startsWith('grid.')||k.startsWith('port.'))&&G.mode==='menu')applyGrid();
+  if(k==='port.tapDeploy')document.body.classList.toggle('tapdeploy',!!C.port.tapDeploy);
+  if(k==='joy.swap')document.body.classList.toggle('swap',!!C.joy.swap);
+  saveParams();
+}
+pBody.addEventListener('input',e=>{
+  const el=e.target,k=el.dataset&&el.dataset.k;if(!k)return;
+  let v;
+  if(el.type==='checkbox')v=el.checked;else if(el.tagName==='SELECT')v=el.value;
+  else{v=parseFloat(el.value);if(!isFinite(v))return;if(el.dataset.pct)v/=100;if(k.startsWith('grid.')||k.endsWith('.smart')||k.endsWith('.laser')||k.startsWith('hits.')||k==='port.cols'||k==='port.hud')v=Math.round(v)}
+  setP(k,v);
+  for(const o of pBody.querySelectorAll(`[data-k="${k}"]`))if(o!==el&&o.type!=='checkbox'&&o.tagName!=='SELECT')o.value=o.type==='number'?fmtN(v*(o.dataset.pct?100:1)):v*(o.dataset.pct?100:1);
+  onParam(k);
+});
+pTabs.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;G.ptab=b.dataset.t;renderParams();pBody.scrollTop=0;b.scrollIntoView({inline:'nearest',block:'nearest'})});
+document.getElementById('pclose').addEventListener('click',closeParams);
+function resetKeys(keys){const x=curSet();for(const k of keys){if(k.startsWith('grid.')&&G.mode!=='menu')continue;if(k.startsWith('_'))continue;
+  if(isBalKey(k)){if(x.locked)continue;setP(k,clone(getP(k,BASES[x.base]||BAL_SPEC)))}else setP(k,clone(getP(k,DEF)));onParam(k)}renderParams()}
+document.getElementById('preset').addEventListener('click',()=>resetKeys([...new Set([...pBody.querySelectorAll('[data-k]')].map(x=>x.dataset.k))]));
+document.getElementById('presetAll').addEventListener('click',()=>{
+  const keys=[];const walk=(o,pre)=>{for(const k in o){const kk=pre?pre+'.'+k:k;if(o[k]&&typeof o[k]==='object')walk(o[k],kk);else keys.push(kk)}};walk(DEF,'');resetKeys(keys)});
+function openParams(tab){
+  if(tab)G.ptab=tab;
+  if(!G.paramsOpen){G.resumeAfter=G.mode==='play'&&!G.paused;if(G.mode==='play')G.paused=true}
+  G.paramsOpen=true;renderParams();pEl.hidden=false;document.body.classList.add('popen');
+}
+function closeParams(){
+  pEl.hidden=true;G.paramsOpen=false;saveParams();document.body.classList.remove('popen');
+  if(G.resumeAfter&&G.mode==='play')resumeGame();G.resumeAfter=false;
+}
+document.body.classList.toggle('swap',!!C.joy.swap);setAuto(!!C.opt.autofire);
+
+function updateOrientation(){
+  const mism=isTouch()&&PLAYING&&G.mode==='play'&&PORTRAIT_GAME!==screenPortrait();
+  if(mism){if(rotEl.style.display!=='flex'){rotEl.style.display='flex';
+      document.getElementById('rotMsg').textContent=PORTRAIT_GAME?'Hold your phone upright':'Turn your phone sideways';
+      document.getElementById('rotSub').textContent=PORTRAIT_GAME?'This game was started in portrait mode':'This game was started in landscape'}
+    if(!G.paused)pauseGame()}
+  else if(rotEl.style.display!=='none')rotEl.style.display='none';
+}
+let pzKey='';
+function updatePZone(){
+  let key,html,ready=false;
+  if(G.mode!=='play')html=key='<b>PORTRAIT MODE</b>One finger: drag to move, tap to act';
+  else{const s=G.A.ships[1],e=s.energy||0,P=C.port;ready=e>=C.hits.small;
+    if(!s.isDeployed)html='<b>TAP TO DEPLOY</b>Fly to a spot, then tap anywhere';
+    else if(P.tapDeploy)html=`<b>${G.paused?'PAUSED':'DRAG TO MOVE'}</b>Tap on a blueprint to build`;
+    else if(ready)html=`<b>${P.fireOn==='release'?'LIFT FINGER':'TAP'}: ${e>=C.hits.big?'MEGA LASER':'LASER'}</b>${Math.floor(e)} / ${C.hits.big} hits`;
+    else html=`<b>${G.paused?'PAUSED':'DRAG TO MOVE'}</b>Hover a blueprint to build · ${Math.floor(e)} / ${C.hits.small} hits for laser`;
+    key=html+ready;
+    pLaser.style.setProperty('--cp',Math.min(100,e/C.hits.big*100)+'%');
+    const lk=e>=C.hits.big?'MEGA':e>=C.hits.small?'LASER!':'LASER';
+    const ef=Math.floor(e);if(pLaser.dataset.k!==lk+ef){pLaser.dataset.k=lk+ef;pLaser.innerHTML=lk+'<small>'+ef+' / '+(e>=C.hits.small?C.hits.big:C.hits.small)+'</small>'}
+    document.getElementById('pPause').textContent=G.paused?'RESUME':'PAUSE';}
+  if(key!==pzKey){pzKey=key;pHint.innerHTML=html;pHint.classList.toggle('ready',ready)}
+}
+
+// ===== Main loop =====
+let last=performance.now(),acc=0;
+function frame(now){
+  const dt=Math.min(.1,(now-last)/1000);last=now;G.time+=dt;const T=G.time;
+  G.btns=[];
+  if(G.mode==='play'&&!G.paused&&!G.overlay&&!G.paramsOpen){acc+=dt*(G.watch?G.speed:1);while(acc>=DT){step();acc-=DT}updateWatchInfo()}else{acc=0;pressed=[];TOUCH.fireTap=TOUCH.deployTap=TOUCH.ptap=TOUCH.prel=TOUCH.plaser=false}
+  if(G.curtainAnim){const c=G.curtainAnim;c.t+=dt/1.2;const k=Math.min(1,c.t),e=k<.5?2*k*k:1-(-2*k+2)**2/2;G.curtain=c.from+(c.to-c.from)*e;
+    if(k>=1){G.curtainAnim=null;
+      if(G.mode==='opening'){G.victory=-1;startGame()}
+      else if(G.mode==='closing'){G.mode='menu';G.A=null;G.watch=false;document.body.classList.remove('watching');PLAYING=false;G.portrait=false;document.body.classList.remove('playing');applyGrid();if(!SND.music&&!SND.want)music('MenuMusic',true)}}}
+  ctx.setTransform(S,0,0,S,0,0);
+  ctx.clearRect(0,0,W,H);
+  if(G.A){A=G.A;drawArena(G.A.T)}else{ctx.fillStyle='#000';ctx.fillRect(0,0,W,H)}
+  if(G.mode!=='play'){
+    drawCurtains(G.curtain,T);
+    ui(()=>{drawReactorButton(T,G.mode==='menu'?1:G.mode==='opening'?Math.max(0,1-G.curtain*3):(G.curtain<.05?1:0));
+      if(G.mode==='menu'&&!G.overlay)drawMenuUI(T)});
+  }else if(G.paused&&!G.overlay&&!G.paramsOpen){ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(0,0,W,H);ui(()=>drawPause(T))}
+  if(G.overlay){ctx.fillStyle='rgba(0,0,0,.8)';ctx.fillRect(0,0,W,H);ui(drawOverlay)}
+  updateOrientation();
+  if(isPortraitLayout())updatePZone();
+  if(isTouch()&&!isPortraitLayout()){
+    const s=G.A&&G.mode==='play'?G.A.ships[1]:null,ch=s&&s.charging?G.A.T-s.chargeStart:0;
+    const L1=C.ship.laser[0].load,L2=C.ship.laser[1].load,af=C.opt.autofire;bFire.style.setProperty('--cp',Math.min(100,ch/L2*100)+'%');
+    const lab=s&&s.laser?'LASER!':ch>=L2?'MEGA':ch>=L1?'LASER':af?'CHARGE':'FIRE';
+    const sub=af?(ch>=L1?'let go!':'hold'):(ch>=L1?'tap to unleash':'hold');
+    if(bFireLbl.dataset.l!==lab+sub){bFireLbl.dataset.l=lab+sub;bFireLbl.innerHTML=lab+'<small>'+sub+'</small>'}
+    bFire.classList.toggle('laser',ch>=L1);
+    document.getElementById('bPause').textContent=G.paused?'RESUME':'PAUSE';
+  }
+  {const m=mU(),on=G.btns.some(b=>m.x>=b.x&&m.x<=b.x+b.w&&m.y>=b.y&&m.y<=b.y+b.h);if(!on)hoverId=null;cv.style.cursor=on?'pointer':'default'}
+  requestAnimationFrame(frame);
+}
+try{document.fonts.load('20px "Black Ops One"');document.fonts.load('700 14px Rajdhani')}catch(e){}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

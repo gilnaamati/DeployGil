@@ -1,0 +1,10 @@
+# Render blueprint: a free static site (no server, never sleeps). Render dashboard → New → Blueprint → pick this repo.
+services:
+  - type: web
+    name: deploygil
+    runtime: static
+    staticPublishPath: .
+    headers:
+      - path: /*
+        name: Cache-Control
+        value: no-cache

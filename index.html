@@ -68,6 +68,10 @@ body.portrait #pzone{display:block;position:relative;flex:1 1 0;align-self:stret
 #ptop{display:none}
 body.portrait.playing #ptop{display:flex;justify-content:space-between;align-self:stretch;flex:0 0 auto;height:var(--ptop,46px);padding:2px 4px;box-sizing:border-box}
 #ptop .mbtn{position:static;width:32%;height:100%;font-size:15px}
+#ptimer{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 22px Rajdhani,sans-serif;color:#fff;line-height:1;pointer-events:none}
+#ptimer small{font-size:11px;letter-spacing:1px;min-height:11px}
+#ptimer.hot{color:#ff4a3a}#ptimer.pulse{animation:ptp 1s ease-in-out infinite}
+@keyframes ptp{50%{opacity:.45}}
 #pHint{position:absolute;left:0;right:0;top:50%;transform:translateY(-30%);text-align:center;font:700 15px Rajdhani,sans-serif;color:#8e9aa6;padding:0 32%;pointer-events:none;line-height:1.25}
 #pHint b{display:block;font:18px "Black Ops One",sans-serif;color:#e8b54a;margin-bottom:4px}
 #pHint.ready b{color:#ff6a5a}
@@ -128,7 +132,7 @@ body:not(.touch) .pbtns .pb{font-size:13px;padding:4px 9px;min-height:30px}
     <div class="tbtn" id="bDeploy">DEPLOY</div>
     <div class="tbtn" id="bFire"><div>FIRE<small>hold</small></div></div>
   </div>
-  <div id="ptop"><button class="mbtn" id="pPause" type="button">PAUSE</button><button class="mbtn" id="pParams" type="button">PARAMETERS</button></div>
+  <div id="ptop"><button class="mbtn" id="pPause" type="button">PAUSE</button><div id="ptimer"><small id="ptLabel"></small><span id="ptTime"></span></div><button class="mbtn" id="pParams" type="button">PARAMETERS</button></div>
   <div id="wrap"><canvas id="c" width="800" height="596" tabindex="0" aria-label="DEPLOY! game"></canvas></div>
   <div class="pad" id="right">
     <button class="mbtn" id="bFull" type="button">FULL SCREEN</button>
@@ -179,6 +183,8 @@ const C={
   reactor:{shield:0,regen:100,delay:3,armor:7500,stability:0,maxChance:.75,grace:0},
   // meltdown: from `at` s into the match (0 = never) both reactors lose `rate` armour per second, then core stability
   meltdown:{at:0,rate:10},
+  // overload: from `at` s until the meltdown, reactors take ×mult damage from shots (turrets, ships, motherships). at 0 = off
+  overload:{at:0,mult:3},
   // power drain: production takes longer the more building levels you own (0% up to `start` levels, +cap at `full`, curved)
   power:{start:3,full:25,cap:0,curve:2.32},
   // underdog: the side behind in building levels deals more damage with everything. Deficit (levels) above `start` ramps to
@@ -218,7 +224,7 @@ try{const sv=JSON.parse(localStorage.getItem('deploy-params')||'{}');mergeP(C,sv
 let saveT=0;function saveParams(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('deploy-params',JSON.stringify(C))}catch(e){}},250)}
 // ===== Parameter sets: gameplay balance lives in named sets; controls, layout and volume stay global =====
 const BAL_KEYS=['ship','turret','light','heavy','reactor','unitRadius','rotSpeed','fluct','deployTimeout','initialScore','maxDiamonds','diamondSpeed',
-  'lightInterval','heavyInterval','cost','buildTime','crashRange','pace','ai','hits','lightBase','coreTurret','coreCrash','coreShip','coreZone','meteor','meltdown','power','underdog','bpFade','eco'];
+  'lightInterval','heavyInterval','cost','buildTime','crashRange','pace','ai','hits','lightBase','coreTurret','coreCrash','coreShip','coreZone','meteor','meltdown','overload','power','underdog','bpFade','eco'];
 const clone=o=>JSON.parse(JSON.stringify(o));
 function balOf(src){const o={};for(const k of BAL_KEYS)o[k]=clone(src[k]);return o}
 function withBal(over){const b=balOf(DEF);if(over)mergeP(b,over);return b}   // fills any missing keys from the spec defaults
@@ -245,7 +251,7 @@ const BAL_TUNED=withBal({
   heavy:[{hp:750,uHp:750,dmg:80,range:175},{hp:975,uHp:950,dmg:115,range:210},{hp:1240,uHp:1200,dmg:150,range:235}],
   coreZone:.5,coreTurret:.5,ai:{EASY:{buildGap:12,fireP:.3}},
   meteor:{every:35,spread:12,count:6,life:20,first:35}});   // v2: answers to the turret rush (reactor in your own half, turrets only half-hurt reactors)
-const TUNED_V=12;
+const TUNED_V=13;
 // Pendulum: a slower game (ships at half speed, half the fire rate, double the damage), power drain on production,
 // a shielded reactor with a gambling core, a meltdown at 5:00, and the underdog damage lever.
 const BAL_PEND=withBal(clone(BAL_TUNED));mergeP(BAL_PEND,{
@@ -255,7 +261,7 @@ const BAL_PEND=withBal(clone(BAL_TUNED));mergeP(BAL_PEND,{
   // slower economy: smaller, flatter bounties; motherships are worth a lot; a side with few buildings earns up to ×2
   turret:[{score:3,hp:1600,dmg:90},{score:3.5,hp:2800,dmg:170},{score:4,hp:3800,dmg:540}],ship:{hp:4000,score:20,dmg:52.5,crashCore:350,laser:[{dmg:6.8},{dmg:9.6}]},hits:{small:14,big:30},
   eco:{on:true,n1:4,m1:3,n2:6,m2:2,n3:10,m3:1.5,n4:12},
-  reactor:{shield:1300,regen:50,delay:3,armor:650,stability:1100,maxChance:.75},meltdown:{at:300,rate:10},
+  reactor:{shield:1300,regen:50,delay:3,armor:650,stability:1100,maxChance:.75},meltdown:{at:300,rate:20},overload:{at:240,mult:3},
   power:{start:3,full:25,cap:1.5,curve:2.32},underdog:{start:3,full:10,max:1,curve:2,cap:4,bank:1,prod:1.6,respUnder:1.5,respLeader:7,charge:1},
   // computer skill found by self-play under these rules: building in measured steps beats spending every diamond at once
   ai:{EASY:{replan:1.1,err:60,move:.4,deployDelay:4,buildGap:9,laser:0,dodge:0,align:24,smart:0,fireP:.2,react:.4},
@@ -493,6 +499,12 @@ function setSpeed(v){G.speed=v;for(const b of watchBar.querySelectorAll('[data-s
 watchBar.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;audioInit();sfx('MenuClick',.5);
   if(b.dataset.sp)setSpeed(+b.dataset.sp);else if(b.id==='wMenu'&&G.mode==='play'){G.paused=false;gameOver(-1)}});
 function startWatch(){G.watch=true;startFromMenu()}
+const ptimer=document.getElementById('ptimer'),ptLabel=document.getElementById('ptLabel'),ptTime=document.getElementById('ptTime');
+function updateTopTimer(){
+  const ck=G.mode==='play'&&G.A&&!G.A.ending?(A=G.A,clockState()):null,k=ck?ck.txt+ck.label+ck.col+ck.pulse:'';
+  if(ptimer.dataset.k===k)return;ptimer.dataset.k=k;
+  ptLabel.textContent=ck?ck.label:'';ptTime.textContent=ck?ck.txt:'';ptimer.classList.toggle('hot',!!ck&&ck.col!=='#ffffff');ptimer.classList.toggle('pulse',!!ck&&ck.pulse);
+}
 function updateWatchInfo(){
   if(!G.watch||!G.A)return;const A_=G.A,l=A_.lv||[0,0],s0=G.ais&&G.ais[0]?G.ais[0].strat:'',s1=G.ais&&G.ais[1]?G.ais[1].strat:'';
   const tr=udK(0)>0?0:1,m=udProd(tr);
@@ -526,7 +538,7 @@ function gameOver(winner){
 let A=null;
 function newArena(){
   const a={T:0,ev:[],grid:[],units:[],shots:[],ships:[],fx:[],dia:[],scores:[C.initialScore,C.initialScore],virt:[C.initialScore,C.initialScore],
-    mainHp:[C.reactor.armor,C.reactor.armor],mainB:[null,null],deployT:[0,0],countdown:true,count:C.deployTimeout,nextL:[C.lightInterval/pace(),C.lightInterval/pace()],nextH:[C.heavyInterval/pace(),C.heavyInterval/pace()],ending:false,shake:0,rams:[0,0],lead:[0,0],lv:[0,0],met:[],nextMet:0,leadT:0,bsh:[null,null],bflash:[-9,-9],jug:[0,0],bfrac:[0,0],nb:[0,0],frame:null,banner:null,melt:0};
+    mainHp:[C.reactor.armor,C.reactor.armor],mainB:[null,null],deployT:[0,0],countdown:true,count:C.deployTimeout,nextL:[C.lightInterval/pace(),C.lightInterval/pace()],nextH:[C.heavyInterval/pace(),C.heavyInterval/pace()],ending:false,shake:0,rams:[0,0],lead:[0,0],lv:[0,0],met:[],nextMet:0,leadT:0,bsh:[null,null],bflash:[-9,-9],jug:[0,0],bfrac:[0,0],nb:[0,0],frame:null,banner:null,melt:0,over:0};
   for(let r=0;r<ROWS;r++)a.grid.push(new Array(COLS).fill(null));
   for(let p=0;p<2;p++)a.ships.push({p,x:W/2,y:0,hp:C.ship.hp,active:false,dead:false,spawnT:-1,lastShot:0,charging:false,chargeStart:0,stage:0,laser:null,
     isDeployed:false,newDeploy:true,hl:null,crash:{on:true,sx:0,sy:0},vx:0,vy:0,flash:0,noCredit:-9,kind:'S',radius:C.ship.radius});
@@ -572,6 +584,7 @@ function deployDone(b){
 }
 function hitBuilding(b,dmg,src,mod){
   if(src==='T'&&b.type===MAIN)dmg*=C.coreTurret;   // turrets are defensive: they only scratch reactors
+  if(b.type===MAIN&&A.over&&!A.melt&&(src==='S'||src==='T'||src==='L'||src==='H'))dmg*=C.overload.mult;   // overload: reactors crack under fire
   if((src==='cL'||src==='cH')&&b.type===MAIN)dmg*=C.coreCrash;   // small ships ramming a reactor
   if((src==='S'||src==='Z')&&b.type===MAIN)dmg*=C.coreShip;      // the mothership's guns are built to crack reactors
   dmg=udDmg(other(b.p),dmg,mod);
@@ -1233,6 +1246,7 @@ function baseHit(p,lvl){
   else{A.shake=Math.max(A.shake,.12);if(!A.frame||A.T-A.frame.t>.3||A.frame.c!=='255,40,40')A.frame={t:A.T,c:'255,200,40'}}
 }
 function updateMeltdown(){
+  const O=C.overload;if(O.at>0&&!A.over&&!A.melt&&A.T>=O.at&&!A.ending){A.over=A.T;A.banner={t:A.T,txt:'OVERLOAD',sub:'Reactors take ×'+O.mult+' damage from shots',c:'#ff9a3a'};sfx('MainBuildingHit',1)}
   const M=C.meltdown;if(!(M.at>0)||A.T<M.at||A.ending)return;
   if(!A.melt){A.melt=A.T;A.banner={t:A.T,txt:'MELTDOWN',sub:'Both reactors are failing'};sfx('MainBuildingExplode',.6)}
   const d=M.rate*DT;
@@ -1620,17 +1634,25 @@ function drawArena(T){
   drawCountdown(T);
 }
 
+// match clock: counts down to the meltdown, then up again as negative time; label + colour by phase
+function clockState(){
+  const M=C.meltdown;if(!(M.at>0)||!A)return null;const t=M.at-A.T,neg=t<0,a=Math.abs(t),mm=Math.floor(a/60),ss=Math.floor(a%60);
+  const txt=(neg?'-':'')+mm+':'+String(ss).padStart(2,'0');
+  if(A.melt)return{txt,label:'MELTDOWN',col:'#ff4a3a',pulse:true};
+  if(A.over)return{txt,label:'OVERLOAD',col:'#ff4a3a',pulse:false};
+  return{txt,label:'',col:'#ffffff',pulse:false};
+}
 function drawFrames(T){
   const y0=F,h=ROWS*SQ;ctx.save();
   if(A.melt){ctx.strokeStyle=`rgba(255,40,40,${.35+.25*Math.sin(T*4)})`;ctx.lineWidth=6;ctx.strokeRect(3,y0+3,W-6,h-6)}
   if(A.frame){const q=(A.T-A.frame.t)/.6;if(q<1){ctx.strokeStyle=`rgba(${A.frame.c},${.85*(1-q)})`;ctx.lineWidth=10;ctx.strokeRect(5,y0+5,W-10,h-10)}}
   // match clock: counts down to the meltdown
-  const M=C.meltdown;if(M.at>0&&!A.ending){const left=Math.max(0,M.at-A.T);ctx.font='700 15px Rajdhani,sans-serif';ctx.textAlign='right';
-    ctx.fillStyle=A.melt?`rgba(255,80,60,${.7+.3*Math.sin(T*6)})`:left<30?'rgba(255,190,90,.85)':'rgba(255,255,255,.45)';
-    ctx.fillText(A.melt?'MELTDOWN':Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0'),W-8,y0+h/2+5)}
+  const ck=clockState();if(ck&&!A.ending&&!G.portrait){ctx.textAlign='right';ctx.globalAlpha=ck.pulse?.7+.3*Math.sin(T*6):ck.label?1:.5;ctx.fillStyle=ck.col;
+    if(ck.label){ctx.font='700 11px Rajdhani,sans-serif';ctx.fillText(ck.label,W-8,y0+h/2-12)}
+    ctx.font='700 15px Rajdhani,sans-serif';ctx.fillText(ck.txt,W-8,y0+h/2+5);ctx.globalAlpha=1}
   if(A.banner){const k=A.T-A.banner.t;if(k<3.2){const a=Math.min(1,k*4,(3.2-k)*2);ctx.globalAlpha=a;ctx.textAlign='center';
     ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(0,y0+h/2-48,W,96);
-    ctx.font='700 56px Rajdhani,sans-serif';ctx.fillStyle='#ff4a3a';ctx.fillText(A.banner.txt,W/2,y0+h/2+8);
+    ctx.font='700 56px Rajdhani,sans-serif';ctx.fillStyle=A.banner.c||'#ff4a3a';ctx.fillText(A.banner.txt,W/2,y0+h/2+8);
     ctx.font='700 18px Rajdhani,sans-serif';ctx.fillStyle='#ffd0c8';ctx.fillText(A.banner.sub,W/2,y0+h/2+34)}}
   ctx.restore();
 }
@@ -1816,6 +1838,9 @@ const TABS=[
   {k:'coreShip',l:'Mothership guns vs reactors',u:'×',min:0,max:10,st:.1,h:'Mothership shots and lasers do this many times their damage to reactors.'},
   {k:'coreCrash',l:'Ship crash damage to reactors',min:0,max:1,st:.05,pct:1,h:'Share of light/heavy ship crash damage that reaches a reactor.'},
   {k:'reactor.grace',l:'Start-up protection',u:'s',min:0,max:300,st:5,h:'A freshly placed reactor can\'t be damaged for this long.'},
+  {h3:'Overload'},
+  {k:'overload.at',l:'Starts after',u:'s',min:0,max:1200,st:10,h:'0 = never. Until the meltdown, reactors take extra damage from shots (turrets, ships, motherships).'},
+  {k:'overload.mult',l:'Damage from shots',u:'×',min:1,max:20,st:.5},
   {h3:'Meltdown'},
   {k:'meltdown.at',l:'Starts after',u:'s',min:0,max:1200,st:10,h:'0 = never. Both reactors then lose armour, then core stability, every second.'},
   {k:'meltdown.rate',l:'Drain',u:'/s',min:0,max:500,st:1},
@@ -2039,6 +2064,7 @@ let last=performance.now(),acc=0;
 function frame(now){
   const dt=Math.min(.1,(now-last)/1000);last=now;G.time+=dt;const T=G.time;
   G.btns=[];
+  updateTopTimer();
   if(G.mode==='play'&&!G.paused&&!G.overlay&&!G.paramsOpen){acc+=dt*(G.watch?G.speed:1);while(acc>=DT){step();acc-=DT}updateWatchInfo()}else{acc=0;pressed=[];TOUCH.fireTap=TOUCH.deployTap=TOUCH.ptap=TOUCH.prel=TOUCH.plaser=false}
   if(G.curtainAnim){const c=G.curtainAnim;c.t+=dt/1.2;const k=Math.min(1,c.t),e=k<.5?2*k*k:1-(-2*k+2)**2/2;G.curtain=c.from+(c.to-c.from)*e;
     if(k>=1){G.curtainAnim=null;

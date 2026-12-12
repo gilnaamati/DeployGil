@@ -166,12 +166,12 @@ const C={
   turret:[{score:3,hp:2500,waitMin:.325,waitMax:.375,range:200,shotSpeed:600,len:35,dmg:52.5,gfx:6,ud:1},
           {score:5,hp:1750,waitMin:.377,waitMax:.435,range:200,shotSpeed:600,len:46,dmg:84,gfx:7,ud:1},
           {score:7,hp:2000,waitMin:1.17,waitMax:1.35,range:225,shotSpeed:400,len:54,dmg:490,gfx:8,ud:1}],
-  light:[{score:3,hp:1000,waitMin:1.235,waitMax:1.425,range:300,shotSpeed:500,dmg:140,gfx:2,uScore:1,uSpeed:350,crash:400,uHp:10,udShot:1,udCrash:1,spread:8,slMin:2,slMax:3},
-         {score:5,hp:1250,waitMin:1.04,waitMax:1.2,range:300,shotSpeed:550,dmg:210,gfx:3,uScore:2,uSpeed:250,crash:600,uHp:20,udShot:1,udCrash:1,spread:7,slMin:3,slMax:4},
-         {score:7,hp:1500,waitMin:.715,waitMax:.825,range:300,shotSpeed:500,dmg:280,gfx:4,uScore:4,uSpeed:300,crash:800,uHp:30,udShot:1,udCrash:1,spread:6,slMin:3,slMax:5}],
-  heavy:[{score:3,hp:1000,waitMin:.39,waitMax:.45,range:170,shotSpeed:500,dmg:105,len:20,uScore:2,uSpeed:75,crash:400,uHp:400,gfx:6,udShot:1,udCrash:1},
-         {score:5,hp:1250,waitMin:.65,waitMax:.75,range:220,shotSpeed:600,dmg:140,len:23,uScore:4,uSpeed:50,crash:500,uHp:700,gfx:7,udShot:1,udCrash:1},
-         {score:7,hp:1500,waitMin:.65,waitMax:.75,range:300,shotSpeed:400,dmg:210,len:26,uScore:6,uSpeed:30,crash:400,uHp:1000,gfx:8,udShot:1,udCrash:1}],
+  light:[{score:3,hp:1000,waitMin:1.235,waitMax:1.425,range:300,shotSpeed:500,dmg:140,gfx:2,uScore:1,uSpeed:350,crash:400,uHp:10,udShot:1,udCrash:1,spread:8,slMin:2,slMax:3,loss:0},
+         {score:5,hp:1250,waitMin:1.04,waitMax:1.2,range:300,shotSpeed:550,dmg:210,gfx:3,uScore:2,uSpeed:250,crash:600,uHp:20,udShot:1,udCrash:1,spread:7,slMin:3,slMax:4,loss:0},
+         {score:7,hp:1500,waitMin:.715,waitMax:.825,range:300,shotSpeed:500,dmg:280,gfx:4,uScore:4,uSpeed:300,crash:800,uHp:30,udShot:1,udCrash:1,spread:6,slMin:3,slMax:5,loss:0}],
+  heavy:[{score:3,hp:1000,waitMin:.39,waitMax:.45,range:170,shotSpeed:500,dmg:105,len:20,uScore:2,uSpeed:75,crash:400,uHp:400,gfx:6,udShot:1,udCrash:1,loss:0},
+         {score:5,hp:1250,waitMin:.65,waitMax:.75,range:220,shotSpeed:600,dmg:140,len:23,uScore:4,uSpeed:50,crash:500,uHp:700,gfx:7,udShot:1,udCrash:1,loss:0},
+         {score:7,hp:1500,waitMin:.65,waitMax:.75,range:300,shotSpeed:400,dmg:210,len:26,uScore:6,uSpeed:30,crash:400,uHp:1000,gfx:8,udShot:1,udCrash:1,loss:0}],
   unitRadius:25,rotSpeed:10,fluct:20,deployTimeout:20,initialScore:30,maxDiamonds:40,diamondSpeed:250,
   lightInterval:6.5,heavyInterval:13,cost:5,buildTime:.3,crashRange:99999,
   hits:{small:7,big:15},   // mothership shots that must hit to charge the laser / mega laser (portrait rules)
@@ -196,7 +196,8 @@ const C={
   coreZone:1,     // how deep into the board a reactor may be placed (share of rows from your own edge)
   lightBase:.5,
   lightRetarget:5,
-  lightHit:1,     // light ships' hit radius as a share of the unit hit radius   // light ships pick a new flight path every this many seconds (scaled by pace)   // share of light-ship flights aimed at enemy buildings instead of ships/units
+  lightHit:1,
+  lossToKiller:true,   // diamonds lost by upgraded ships/buildings go to the side that destroyed them     // light ships' hit radius as a share of the unit hit radius   // light ships pick a new flight path every this many seconds (scaled by pace)   // share of light-ship flights aimed at enemy buildings instead of ships/units
   // ----- new: grid, movement, touch controls, sound, computer -----
   grid:{cols:16,rows:10,hud:40},
   move:{speed:300,accel:3000,decel:4500,turn:9000,instant:false,snap:false,snapGain:16,snapLead:.07},
@@ -227,7 +228,7 @@ try{const sv=JSON.parse(localStorage.getItem('deploy-params')||'{}');mergeP(C,sv
 let saveT=0;function saveParams(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('deploy-params',JSON.stringify(C))}catch(e){}},250)}
 // ===== Parameter sets: gameplay balance lives in named sets; controls, layout and volume stay global =====
 const BAL_KEYS=['ship','turret','light','heavy','reactor','unitRadius','rotSpeed','fluct','deployTimeout','initialScore','maxDiamonds','diamondSpeed',
-  'lightInterval','heavyInterval','cost','buildTime','crashRange','pace','ai','hits','lightBase','lightRetarget','lightHit','coreTurret','coreCrash','coreShip','coreZone','meteor','meltdown','overload','power','underdog','bpFade','eco'];
+  'lightInterval','heavyInterval','cost','buildTime','crashRange','pace','ai','hits','lightBase','lightRetarget','lightHit','lossToKiller','coreTurret','coreCrash','coreShip','coreZone','meteor','meltdown','overload','power','underdog','bpFade','eco'];
 const clone=o=>JSON.parse(JSON.stringify(o));
 function balOf(src){const o={};for(const k of BAL_KEYS)o[k]=clone(src[k]);return o}
 function withBal(over){const b=balOf(DEF);if(over)mergeP(b,over);return b}   // fills any missing keys from the spec defaults
@@ -278,7 +279,7 @@ const BAL_PEND=withBal(clone(BAL_TUNED));mergeP(BAL_PEND,{
 mgun(BAL_SPEC);mgun(BAL_TUNED);mgun(BAL_PEND);
 // the default set (Dec 2026): Gil's tuned Pendulum, normalised from pace 0.75 to pace 1 (plays the same), then balanced by self-play
 // (smaller light-ship hit size, light damage/range tweaks, level-3 trims, a shallower reactor zone, less turret damage to reactors)
-const BAL_DEF=withBal({"ship":{"radius":46,"interval":0.4,"dmg":60,"range":0,"shotSpeed":420,"crash":500,"crashCore":600,"udShot":1,"udCrash":1,"udLaser":1,"hp":4000,"respawn":4,"turretLen":16,"score":20,"laser":[{"load":4,"w":5,"dmg":6.8,"dur":1.5},{"load":8,"w":7,"dmg":9.6,"dur":2}]},"turret":[{"score":2,"hp":1600,"waitMin":0.44,"waitMax":0.5067,"range":200,"shotSpeed":600,"len":35,"dmg":90,"gfx":6,"ud":1},{"score":3,"hp":2800,"waitMin":0.4933,"waitMax":0.5733,"range":220,"shotSpeed":600,"len":46,"dmg":170,"gfx":7,"ud":1},{"score":4,"hp":3800,"waitMin":1.3333,"waitMax":1.6,"range":240,"shotSpeed":400,"len":54,"dmg":450,"gfx":8,"ud":1}],"light":[{"score":3,"hp":750,"waitMin":0.12,"waitMax":0.1467,"range":120,"shotSpeed":700,"dmg":15,"gfx":2,"uScore":0.7,"uSpeed":187.5,"crash":830,"uHp":300,"udShot":1,"udCrash":1,"spread":8,"slMin":2,"slMax":3},{"score":4,"hp":975,"waitMin":0.108,"waitMax":0.132,"range":145,"shotSpeed":700,"dmg":17,"gfx":3,"uScore":0.8,"uSpeed":225,"crash":1215,"uHp":450,"udShot":1,"udCrash":1,"spread":7,"slMin":3,"slMax":4},{"score":5,"hp":1240,"waitMin":0.096,"waitMax":0.1173,"range":200,"shotSpeed":700,"dmg":21,"gfx":4,"uScore":0.9,"uSpeed":300,"crash":1660,"uHp":600,"udShot":1,"udCrash":1,"spread":6,"slMin":3,"slMax":5}],"heavy":[{"score":3,"hp":750,"waitMin":1.04,"waitMax":1.2,"range":200,"shotSpeed":500,"dmg":250,"len":20,"uScore":1,"uSpeed":28.125,"crash":400,"uHp":750,"gfx":6,"udShot":1,"udCrash":1},{"score":4,"hp":975,"waitMin":1.7333,"waitMax":2,"range":300,"shotSpeed":600,"dmg":325,"len":23,"uScore":2,"uSpeed":18.75,"crash":500,"uHp":950,"gfx":7,"udShot":1,"udCrash":1},{"score":5,"hp":1240,"waitMin":1.7333,"waitMax":2,"range":340,"shotSpeed":400,"dmg":400,"len":26,"uScore":3,"uSpeed":11.25,"crash":400,"uHp":1200,"gfx":8,"udShot":1,"udCrash":1}],"reactor":{"shield":1300,"regen":50,"delay":3,"armor":650,"stability":1100,"maxChance":0.75,"grace":0},"unitRadius":25,"rotSpeed":7.5,"fluct":20,"deployTimeout":20,"initialScore":30,"maxDiamonds":40,"diamondSpeed":250,"lightInterval":4,"heavyInterval":11.4667,"cost":5,"buildTime":0.3,"crashRange":99999,"pace":1,"ai":{"EASY":{"replan":1.1,"err":60,"move":0.4,"deployDelay":4,"buildGap":9,"laser":0,"dodge":0,"align":24,"smart":0,"fireP":0.2,"react":0.4},"NORMAL":{"replan":0.45,"err":16,"move":0.8,"deployDelay":2,"buildGap":0,"laser":1,"dodge":0.5,"align":18,"smart":1,"fireP":0.85,"react":0.75},"HARD":{"replan":0.3,"err":0,"move":1,"deployDelay":2,"buildGap":0,"laser":2,"dodge":1.3,"align":18,"smart":2,"fireP":1,"react":1}},"hits":{"small":14,"big":30},"lightBase":0.5,"lightRetarget":6.6667,"coreTurret":0.35,"coreCrash":1,"coreShip":1,"coreZone":0.34,"meteor":{"every":0,"spread":12,"count":6,"life":20,"first":35},"meltdown":{"at":300,"rate":20},"overload":{"at":240,"mult":2},"power":{"start":3,"full":25,"cap":1.5,"curve":2.32},"underdog":{"start":3,"full":10,"max":1,"curve":2,"cap":4,"bank":1,"prod":1.6,"respUnder":1.5,"respLeader":7,"charge":1},"bpFade":10,"eco":{"on":true,"n1":2,"m1":4,"n2":5,"m2":2,"n3":7,"m3":1.2,"n4":9,"m4":1},"lightHit":0.85});
+const BAL_DEF=withBal({"ship":{"radius":46,"interval":0.4,"dmg":60,"range":0,"shotSpeed":420,"crash":500,"crashCore":600,"udShot":1,"udCrash":1,"udLaser":1,"hp":4000,"respawn":4,"turretLen":16,"score":20,"laser":[{"load":4,"w":5,"dmg":6.8,"dur":1.5},{"load":8,"w":7,"dmg":9.6,"dur":2}]},"turret":[{"score":2,"hp":1600,"waitMin":0.44,"waitMax":0.5067,"range":200,"shotSpeed":600,"len":35,"dmg":90,"gfx":6,"ud":1,"bLoss":0},{"score":3,"hp":2800,"waitMin":0.4933,"waitMax":0.5733,"range":220,"shotSpeed":600,"len":46,"dmg":170,"gfx":7,"ud":1,"bLoss":2},{"score":4,"hp":3800,"waitMin":1.3333,"waitMax":1.6,"range":240,"shotSpeed":400,"len":54,"dmg":540,"gfx":8,"ud":1,"bLoss":4}],"light":[{"score":3,"hp":750,"waitMin":0.12,"waitMax":0.1467,"range":120,"shotSpeed":700,"dmg":15,"gfx":2,"uScore":0.7,"uSpeed":187.5,"crash":830,"uHp":300,"udShot":1,"udCrash":1,"spread":8,"slMin":2,"slMax":3,"loss":0,"bLoss":0},{"score":4,"hp":975,"waitMin":0.108,"waitMax":0.132,"range":150,"shotSpeed":700,"dmg":20,"gfx":3,"uScore":0.8,"uSpeed":225,"crash":1215,"uHp":450,"udShot":1,"udCrash":1,"spread":7,"slMin":3,"slMax":4,"loss":2,"bLoss":2},{"score":5,"hp":1240,"waitMin":0.096,"waitMax":0.1173,"range":200,"shotSpeed":700,"dmg":30,"gfx":4,"uScore":0.9,"uSpeed":300,"crash":1660,"uHp":600,"udShot":1,"udCrash":1,"spread":6,"slMin":3,"slMax":5,"loss":4,"bLoss":4}],"heavy":[{"score":3,"hp":750,"waitMin":1.04,"waitMax":1.2,"range":200,"shotSpeed":500,"dmg":250,"len":20,"uScore":1,"uSpeed":28.125,"crash":400,"uHp":750,"gfx":6,"udShot":1,"udCrash":1,"loss":0,"bLoss":0},{"score":4,"hp":975,"waitMin":1.7333,"waitMax":2,"range":300,"shotSpeed":600,"dmg":325,"len":23,"uScore":2,"uSpeed":18.75,"crash":500,"uHp":950,"gfx":7,"udShot":1,"udCrash":1,"loss":4,"bLoss":2},{"score":5,"hp":1240,"waitMin":1.7333,"waitMax":2,"range":400,"shotSpeed":400,"dmg":450,"len":26,"uScore":3,"uSpeed":11.25,"crash":400,"uHp":1200,"gfx":8,"udShot":1,"udCrash":1,"loss":8,"bLoss":4}],"reactor":{"shield":1300,"regen":50,"delay":3,"armor":650,"stability":1100,"maxChance":0.75,"grace":0},"unitRadius":25,"rotSpeed":7.5,"fluct":20,"deployTimeout":20,"initialScore":30,"maxDiamonds":40,"diamondSpeed":250,"lightInterval":4,"heavyInterval":11.4667,"cost":5,"buildTime":0.3,"crashRange":99999,"pace":1,"ai":{"EASY":{"replan":1.1,"err":60,"move":0.4,"deployDelay":4,"buildGap":9,"laser":0,"dodge":0,"align":24,"smart":0,"fireP":0.2,"react":0.4},"NORMAL":{"replan":0.45,"err":16,"move":0.8,"deployDelay":2,"buildGap":0,"laser":1,"dodge":0.5,"align":18,"smart":1,"fireP":0.85,"react":0.75},"HARD":{"replan":0.3,"err":0,"move":1,"deployDelay":2,"buildGap":0,"laser":2,"dodge":0.5,"align":18,"smart":2,"fireP":1,"react":1}},"hits":{"small":14,"big":30},"lightBase":0.5,"lightRetarget":6.6667,"coreTurret":0.35,"coreCrash":1,"coreShip":1,"coreZone":0.34,"meteor":{"every":0,"spread":12,"count":6,"life":20,"first":35},"meltdown":{"at":300,"rate":20},"overload":{"at":240,"mult":2},"power":{"start":3,"full":25,"cap":1.5,"curve":2.32},"underdog":{"start":3,"full":10,"max":1,"curve":2,"cap":4,"bank":1,"prod":1.6,"respUnder":1.5,"respLeader":7,"charge":1},"bpFade":10,"eco":{"on":true,"n1":2,"m1":4,"n2":5,"m2":2,"n3":7,"m3":1.2,"n4":9,"m4":1},"lightHit":0.85,"lossToKiller":true});
 const BASES={def:BAL_DEF,tuned:BAL_TUNED,spec:BAL_SPEC,orig:BAL_ORIG,pend:BAL_PEND};
 function defaultSets(){return{active:'d1',tv:TUNED_V,sets:[
   {id:'orig',name:'Original values',locked:true,base:'orig'},
@@ -555,7 +556,7 @@ function gameOver(winner){
 let A=null;
 function newArena(){
   const a={T:0,ev:[],grid:[],units:[],shots:[],ships:[],fx:[],dia:[],scores:[C.initialScore,C.initialScore],virt:[C.initialScore,C.initialScore],
-    mainHp:[C.reactor.armor,C.reactor.armor],mainB:[null,null],deployT:[0,0],countdown:true,count:C.deployTimeout,nextL:[C.lightInterval/pace(),C.lightInterval/pace()],nextH:[C.heavyInterval/pace(),C.heavyInterval/pace()],ending:false,shake:0,rams:[0,0],lead:[0,0],lv:[0,0],met:[],nextMet:0,leadT:0,bsh:[null,null],bflash:[-9,-9],jug:[0,0],bfrac:[0,0],nb:[0,0],frame:null,banner:null,melt:0,over:0};
+    mainHp:[C.reactor.armor,C.reactor.armor],mainB:[null,null],deployT:[0,0],countdown:true,count:C.deployTimeout,nextL:[C.lightInterval/pace(),C.lightInterval/pace()],nextH:[C.heavyInterval/pace(),C.heavyInterval/pace()],ending:false,shake:0,rams:[0,0],lead:[0,0],lv:[0,0],met:[],nextMet:0,leadT:0,bsh:[null,null],bflash:[-9,-9],jug:[0,0],bfrac:[0,0],lfrac:[0,0],nb:[0,0],frame:null,banner:null,melt:0,over:0};
   for(let r=0;r<ROWS;r++)a.grid.push(new Array(COLS).fill(null));
   for(let p=0;p<2;p++)a.ships.push({p,x:W/2,y:0,hp:C.ship.hp,active:false,dead:false,spawnT:-1,lastShot:0,charging:false,chargeStart:0,stage:0,laser:null,
     isDeployed:false,newDeploy:true,hl:null,crash:{on:true,sx:0,sy:0},vx:0,vy:0,flash:0,noCredit:-9,kind:'S',radius:C.ship.radius});
@@ -617,6 +618,8 @@ function destroyBuilding(b){
   const cx=b.x+SQ/2,cy=b.y+SQ/2;
   explode(cx,cy,b.type===MAIN?'mega':'large',b.p);
   if(b.state!==PRE)reward(other(b.p),cx,cy,b.score);
+  if(b.state!==PRE&&b.type!==MAIN&&!A.ending){const bl=(stats(b.type)[b.level-1]||{}).bLoss||0;   // upgraded buildings cost diamonds when destroyed
+    if(bl>0){A.lfrac[b.p]+=bl;if(C.lossToKiller)reward(other(b.p),cx,cy,bl);A.fx.push({txt:'-'+(+bl.toFixed(2)),x:cx,y:cy,t0:A.T,life:1.3})}}
   if(b.type===MAIN){sfx('MainBuildingExplode');A.mainB[b.p]=null;chainExplosion(b.p,other(b.p),b)}
   else{sfx('BuildingExplode',.7);
     if(b.state!==PRE){
@@ -729,6 +732,7 @@ function updateUnit(u){
 }
 function killUnit(u,kamikaze){
   if(u.remove)return;u.remove=true;
+  const lp=u.L.loss||0;if(lp>0&&!A.ending){A.lfrac[u.p]+=lp;if(C.lossToKiller)reward(other(u.p),u.x,u.y,lp);A.fx.push({txt:'-'+(+lp.toFixed(2)),x:u.x,y:u.y,t0:A.T,life:1.1,c:TEAM[u.p].l})}
   explode(u.x,u.y,u.kind==='L'?'small':'medium',u.p);
   sfx(u.kind==='L'?'LightShipExplode':'HeavyShipExplode',.6);
 }
@@ -796,10 +800,13 @@ function shipDeploy(s){
 }
 const zoneRows=()=>Math.max(1,Math.min(ROWS,Math.ceil(ROWS*C.coreZone-1e-6)));
 const inZone=(p,r)=>(p===0?r:ROWS-1-r)<zoneRows();
+// the reactor may not sit on the outer squares of its zone: not on the zone's front row, not in the two side columns
+const coreRows=()=>Math.max(1,zoneRows()-1);
+const coreOK=(p,r,c)=>(p===0?r:ROWS-1-r)<coreRows()&&c>=1&&c<=COLS-2;
 function deployFirst(s){
   const k=cellAt(s.x,s.y);if(!k||A.grid[k.r][k.c])return;
   const p=s.p;
-  if(!inZone(p,k.r)){if(!s.zoneT||A.T-s.zoneT>.6){s.zoneT=A.T;sfx('NoDiamondsForAction')}return}s.isDeployed=true;
+  if(!coreOK(p,k.r,k.c)){if(!s.zoneT||A.T-s.zoneT>.6){s.zoneT=A.T;sfx('NoDiamondsForAction')}return}s.isDeployed=true;
   const m=createBuilding(k.r,k.c,k.r,k.c,MAIN,p,DEPLOYED);A.mainB[p]=m;A.deployT[p]=A.T;sfx('MainBuildingBuilt');
   const L=p===0?-1:1;
   const made=[createBuilding(k.r,k.c,k.r+fwd(p),k.c,TURRET,p,PRE),createBuilding(k.r,k.c,k.r,k.c+L,LIGHT,p,PRE),createBuilding(k.r,k.c,k.r,k.c-L,HEAVY,p,PRE)]
@@ -949,15 +956,27 @@ const STRATS={
   // suicide runs: lights plus the mothership flown into the enemy reactor again and again
   kamikaze:{w:[.7,.5,1.8],up:[.5,.5,1],aggro:3,ram:1.01,ramCore:1,hoard:0,defend:.3},
   // going for the jugular: a thin economy and the mothership parked on the enemy reactor whenever it is left open
-  jugular: {w:[.8,.7,1.2],up:[.5,.5,.6],aggro:3,ram:.3,ramCore:1,hoard:.2,defend:.5,jug:3}
+  jugular: {w:[.8,.7,1.2],up:[.5,.5,.6],aggro:3,ram:.3,ramCore:1,hoard:.2,defend:.5,jug:3},
+  // --- Dec 2026 additions ---
+  hunter:  {w:[1,1,1],up:[.8,.8,.8],aggro:2.5,ram:0,hoard:.4,defend:.6,loot:2.5},          // mothership hunts bounties and loose diamonds
+  lancer:  {w:[.3,1.6,1.6],up:[.5,1.2,1.2],aggro:2,ram:.2,hoard:.3,defend:.8},              // all ships, no turrets
+  fortress:{w:[1.8,1.6,.3],up:[2,1.4,.5],aggro:.7,ram:0,hoard:.6,defend:1.3},               // turrets plus heavies, upgraded walls
+  hive:    {w:[1.4,.3,2],up:[1.2,.4,1.4],aggro:1.2,ram:.2,hoard:.3,defend:1},              // light swarm behind a turret screen
+  blitz:   {w:[1,.3,2.4],up:[.6,.3,.8],aggro:1.5,ram:.3,hoard:.2,defend:.6,rush:1,fwd:1},   // light factories pushed up to the enemy
+  tankrush:{w:[1,2.4,.3],up:[.6,.8,.3],aggro:1.5,ram:0,hoard:.4,defend:.6,rush:1,fwd:1},    // heavy factories pushed up to the enemy
+  elite:   {w:[.4,1,1],up:[.8,2.6,2.6],aggro:1,ram:.2,hoard:.5,defend:1},                   // few, fully upgraded ship factories
+  spammer: {w:[1,1,1],up:[.2,.2,.2],aggro:1,ram:.2,hoard:.5,defend:1},                      // never upgrades, builds wide
+  ghost:   {w:[1.2,1,.8],up:[1,1,1],aggro:1.5,ram:0,hoard:1.6,defend:.8},                   // saves charge for mega lasers
+  vandal:  {w:[.8,.8,1.4],up:[.6,.6,.8],aggro:3,ram:.6,hoard:0,defend:.4},                  // rams turrets and factories, not the reactor
+  siege:   {w:[.6,2.4,.4],up:[.6,2.4,.4],aggro:2,ram:.2,hoard:.4,defend:.7,jug:2}            // upgraded heavies, mothership on the reactor
 };
 const STRAT_NAMES=Object.keys(STRATS);
 // AI knobs found by headless self-play
 const AIK={loot:1,lootDist:110,lootRisk:2.5,lootMin:1.5,adaptHard:15,adaptNormal:30,hardAdapt:false};
 // Hard adapts: what to switch to against an opponent that leans on [turrets, heavies, lights] (tuned from AI-vs-AI playtests)
 let COUNTERS={turret:'jugular',heavy:'raider',light:'breaker',mixed:'kamikaze',rush:'jugular',jug:'heavy'};
-const HARD_OPENINGS=['heavy'];
-const NORMAL_POOL=['heavy','balanced','breaker','jugular','kamikaze','swarm'];   // Normal plays one of these, picked at random   // best openers in self-play
+const HARD_OPENINGS=['breaker','heavy','balanced'];   // the three strongest all-rounders in Dec 2026 self-play
+const NORMAL_POOL=['balanced','kamikaze','swarm','fortress','hunter','siege','blitz','hive','ghost'];   // mid-strength styles, so Hard stays harder   // Normal plays one of these, picked at random   // best openers in self-play
 function newAI(p,lvl,strat){
   const d=C.ai[lvl];
   const st=strat||(lvl==='EASY'?'balanced':lvl==='NORMAL'?NORMAL_POOL[Math.floor(rnd()*NORMAL_POOL.length)]:HARD_OPENINGS[Math.floor(rnd()*HARD_OPENINGS.length)]);
@@ -1039,15 +1058,16 @@ function aiPlan(ai,s){
       ai.spot=null;ai.spotE=eK;
       if(S.rush&&eB){   // rush: a few rows in front of the enemy reactor
         for(const D of [4,5,3,6,7,8,9])for(const dc of [0,1,-1,2,-2]){const r=eB.r-f*D,c=eB.c+dc;
-          if(!ai.spot&&r>=0&&r<ROWS&&c>=0&&c<COLS&&!A.grid[r][c]&&inZone(p,r))ai.spot={r,c}}
+          if(!ai.spot&&r>=0&&r<ROWS&&c>=0&&c<COLS&&!A.grid[r][c]&&coreOK(p,r,c))ai.spot={r,c}}
       }else if(S.rush){   // enemy not down yet: go deep into its half
-        for(let i=0;i<20&&!ai.spot;i++){let k=3+Math.floor(rnd()*2);k=Math.max(k,ROWS-zoneRows());const r=p===0?ROWS-1-k:k,c=1+Math.floor(rnd()*(COLS-2));if(!A.grid[r][c]&&inZone(p,r))ai.spot={r,c}}
+        for(let i=0;i<20&&!ai.spot;i++){let k=3+Math.floor(rnd()*2);k=Math.max(k,ROWS-coreRows());const r=p===0?ROWS-1-k:k,c=1+Math.floor(rnd()*(COLS-2));if(!A.grid[r][c]&&coreOK(p,r,c))ai.spot={r,c}}
+        for(let i=0;i<60&&!ai.spot;i++){const r=Math.floor(rnd()*ROWS),c=Math.floor(rnd()*COLS);if(!A.grid[r][c]&&coreOK(p,r,c))ai.spot={r,c}}
       }else if(eB&&d.smart>=1){   // the enemy is already down: set up as far from its reactor as I can, near my edge
         let bv=-1e9;for(let k=0;k<2;k++)for(let c=0;c<COLS;c++){const r=p===0?k:ROWS-1-k;if(A.grid[r][c])continue;
           const v=Math.hypot(r-eB.r,c-eB.c)+rnd()*1.5-(c===0||c===COLS-1?1:0);if(v>bv){bv=v;ai.spot={r,c}}}
       }
       const c0=Math.floor(COLS*.2),span=Math.max(1,COLS-2*c0),rr0=Math.min(ROWS-1,1);
-      for(let i=0;i<40&&!ai.spot;i++){const c=c0+Math.floor(rnd()*span),k=Math.min(Math.max(0,Math.floor(ROWS/2)-2),zoneRows()-1,rr0+Math.floor(rnd()*2)),r=p===0?k:ROWS-1-k;if(!A.grid[r][c])ai.spot={r,c}}
+      for(let i=0;i<40&&!ai.spot;i++){const c=c0+Math.floor(rnd()*span),k=Math.min(Math.max(0,Math.floor(ROWS/2)-2),zoneRows()-1,rr0+Math.floor(rnd()*2)),r=p===0?k:ROWS-1-k;if(!A.grid[r][c]&&coreOK(p,r,c))ai.spot={r,c}}
       if(!ai.spot)ai.spot={r:p===0?0:ROWS-1,c:Math.floor(COLS/2)};
     }
     ai.goal={x:ai.spot.c*SQ+SQ/2,y:F+ai.spot.r*SQ+SQ/2};ai.mode='deploy';return;
@@ -1264,6 +1284,8 @@ function baseHit(p,lvl){
   if(lvl===2){A.shake=Math.max(A.shake,.45);A.frame={t:A.T,c:'255,40,40'}}
   else{A.shake=Math.max(A.shake,.12);if(!A.frame||A.T-A.frame.t>.3||A.frame.c!=='255,40,40')A.frame={t:A.T,c:'255,200,40'}}
 }
+// pay the loss of upgraded ships out of the bank (whole diamonds; any remainder waits as a debt)
+function payLosses(){for(const p of [0,1]){while(A.lfrac[p]>=1-1e-9&&A.scores[p]>=1){A.lfrac[p]-=1;removeDiamonds(p,1);if(A.st){A.st.lost=A.st.lost||[0,0];A.st.lost[p]++}}}}
 function updateMeltdown(){
   const O=C.overload;if(O.at>0&&!A.over&&!A.melt&&A.T>=O.at&&!A.ending){A.over=A.T;A.banner={t:A.T,txt:'OVERLOAD',sub:'Reactors take ×'+O.mult+' damage',c:'#ff9a3a'};sfx('MainBuildingHit',1)}
   const M=C.meltdown;if(!(M.at>0)||A.T<M.at||A.ending)return;
@@ -1350,6 +1372,7 @@ function spark(x,y,p){for(let i=0;i<4;i++){const a=rnd()*6.28,v=60+rnd()*80;A.fx
 
 // ----- Main simulation step (30 Hz, like the original) -----
 function step(){
+  if(A&&A.lfrac)payLosses();
   A=G.A;A.T+=DT;const T=A.T;
   const due=A.ev.filter(e=>e.t<=T);A.ev=A.ev.filter(e=>e.t>T);for(const e of due)e.f();
   if(A.countdown){A.count-=DT;if(A.count<=0){A.countdown=false;mustDeploy()}}
@@ -1680,6 +1703,9 @@ function drawShot(sh){
   noGlow();ctx.restore();
 }
 function drawFx(T){
+  for(const f of A.fx){if(!f.txt)continue;const k=(T-f.t0)/f.life;if(k<0||k>1)continue;
+    ctx.save();ctx.globalAlpha=1-k*k;ctx.fillStyle='#ff6a5a';ctx.strokeStyle='rgba(0,0,0,.7)';ctx.lineWidth=3;ctx.font='700 15px Rajdhani,sans-serif';ctx.textAlign='center';
+    const y=f.y-14-k*26;ctx.strokeText(f.txt+'♦',f.x,y);ctx.fillText(f.txt+'♦',f.x,y);ctx.restore()}
   // smoke (below), then fire puffs with normal blending so they stay orange/red, then an additive hot core + flash
   const fpos=(f,T)=>{const tt=T-f.t0,k=tt/f.life,dr=1-k*.55;return [f.x+f.vx*tt*dr,f.y+f.vy*tt*dr-12*tt*tt,f.sz*(k<.25?1+k*3:1.75*(1-k)+.2)]};
   for(const f of A.fx){if(!f.smoke)continue;const k=(T-f.t0)/f.life;if(k<0)continue;const tt=T-f.t0;
@@ -1692,7 +1718,7 @@ function drawFx(T){
       ctx.fillStyle=g;ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,7);ctx.fill()}
     else if(f.fire&&k<.35){const [x,y,r]=fpos(f,T);ctx.fillStyle=`rgba(255,${170-k*300|0},60,${.45*(1-k/.35)})`;ctx.beginPath();ctx.arc(x,y,r*.55,0,7);ctx.fill()}}
   ctx.globalCompositeOperation='source-over';
-  for(const f of A.fx){const k=(T-f.t0)/f.life;if(k<0||f.smoke||f.flash||f.fire)continue;
+  for(const f of A.fx){const k=(T-f.t0)/f.life;if(k<0||f.smoke||f.flash||f.fire||f.txt)continue;
     if(f.ring){ctx.strokeStyle=`rgba(${f.col},${.8*(1-k)})`;ctx.lineWidth=3*(1-k)+1;ctx.beginPath();ctx.arc(f.x,f.y,f.r*(.2+.8*k),0,7);ctx.stroke()}
     else{const tt=T-f.t0;ctx.fillStyle=`rgba(${f.col},${1-k})`;ctx.beginPath();ctx.arc(f.x+f.vx*tt*(1-k*.5),f.y+f.vy*tt*(1-k*.5),f.sz*(1-k*.4),0,7);ctx.fill()}}
 }
@@ -1743,14 +1769,16 @@ function drawBar(p,T){
 }
 function drawCountdown(T){
   if(!A.countdown)return;
-  const z=zoneRows();
-  if(z<ROWS)for(const p of [0,1]){
+  const z=coreRows();
+  for(const p of [0,1]){
     if(A.mainB[p]||(G.ais&&G.ais[p]))continue;
     const ly=p===0?F+z*SQ:F+(ROWS-z)*SQ,t=TEAM[p],a=A.ships[p],bad=a&&a.zoneT&&A.T-a.zoneT<.6;
     ctx.fillStyle=bad?'rgba(255,40,40,.16)':'rgba(0,0,0,.32)';
-    if(p===0)ctx.fillRect(0,ly,W,H-F-ly);else ctx.fillRect(0,F,W,ly-F);
-    ctx.save();ctx.strokeStyle=t.c;ctx.lineWidth=2;ctx.setLineDash([10,7]);ctx.lineDashOffset=-T*30;ctx.beginPath();ctx.moveTo(0,ly);ctx.lineTo(W,ly);ctx.stroke();ctx.restore();
-    ctx.fillStyle=t.c;ctx.font='700 13px Rajdhani,sans-serif';ctx.textAlign='left';ctx.fillText('REACTOR ZONE',6,ly+(p===0?-6:15));
+    if(p===0){ctx.fillRect(0,ly,W,H-F-ly);ctx.fillRect(0,F,SQ,ly-F);ctx.fillRect(W-SQ,F,SQ,ly-F)}
+    else{ctx.fillRect(0,F,W,ly-F);ctx.fillRect(0,ly,SQ,H-F-ly);ctx.fillRect(W-SQ,ly,SQ,H-F-ly)}
+    const y0=p===0?F:ly,y1=p===0?ly:H-F;
+    ctx.save();ctx.strokeStyle=t.c;ctx.lineWidth=2;ctx.setLineDash([10,7]);ctx.lineDashOffset=-T*30;ctx.strokeRect(SQ+1,y0+1,W-2*SQ-2,y1-y0-2);ctx.restore();
+    ctx.fillStyle=t.c;ctx.font='700 13px Rajdhani,sans-serif';ctx.textAlign='left';ctx.fillText('REACTOR ZONE',SQ+6,ly+(p===0?-6:15));
   }
   const n=Math.max(0,Math.ceil(A.count)),k=Math.min(1.1,uiK)*(G.lastVsCPU?.8:1);
   ctx.save();ctx.translate(W/2,G.lastVsCPU?F+(H-2*F)*.28:H/2);ctx.scale(k,k);ctx.globalAlpha=.92;
@@ -1758,7 +1786,7 @@ function drawCountdown(T){
   ctx.textAlign='center';ctx.fillStyle='#e8b54a';ctx.font='20px "Black Ops One",sans-serif';ctx.fillText('DEPLOY YOUR REACTOR',0,-26);
   ctx.font='54px "Black Ops One",sans-serif';ctx.fillStyle=n<=5&&Math.sin(T*12)>0?'#ff5040':'#fff';ctx.fillText(String(n),0,34);
   ctx.font='600 13px Rajdhani,sans-serif';ctx.fillStyle='#9ab';
-  const st=G.lastVsCPU?[A.mainB[0]?'CPU ready':'CPU waits for you',A.mainB[1]?'YOU ready':'YOU: '+(zoneRows()<ROWS?'fly into your zone, ':'fly to a spot, ')+(G.portrait?'tap the screen':isTouch()?'tap DEPLOY':'press 1 or L')]
+  const st=G.lastVsCPU?[A.mainB[0]?'CPU ready':'CPU waits for you',A.mainB[1]?'YOU ready':'YOU: fly into your zone, '+(G.portrait?'tap the screen':isTouch()?'tap DEPLOY':'press 1 or L')]
     :[0,1].map(p=>A.mainB[p]?TEAM[p].n+' ready':TEAM[p].n+': '+(isTouch()&&p===1?'tap DEPLOY':'press '+(p?'L':'1')));ctx.fillText(st.join('   ·   '),0,52);
   ctx.restore();
 }
@@ -1975,6 +2003,7 @@ const TABS=[
   {k:'coreTurret',l:'Turret damage to reactors',min:0,max:1,st:.05,pct:1,h:'Turrets are defensive: at 40% a reactor takes only 40% of turret damage, so a turret rush needs ships, lasers or ramming to finish the job.'},
   {k:'lightInterval',l:'Light ships every',u:'s',min:1,max:60,st:.1},{k:'heavyInterval',l:'Heavy ships every',u:'s',min:1,max:60,st:.1},
   {k:'diamondSpeed',l:'Diamond fly speed',u:'px/s',min:50,max:1500,st:10},{k:'unitRadius',l:'Unit hit radius',u:'px',min:5,max:60,st:1},
+  {k:'lossToKiller',l:'Diamonds lost by upgraded ships/buildings go to their destroyer',t:'bool'},
   {k:'lightHit',l:'Light ship hit size',u:'× unit radius',min:.3,max:1.5,st:.05,h:'Smaller = weaving light ships dodge more shots.'},
   {k:'rotSpeed',l:'Turret turn speed',u:'°/frame',min:.5,max:45,st:.1},{k:'fluct',l:'Turret aim wobble',u:'°',min:0,max:90,st:1},
   {k:'crashRange',l:'Crash range from spawn point',u:'px',min:100,max:3000,st:10,h:'Original quirk: ships can only ram within this distance of where they spawned.'}]},
@@ -2019,9 +2048,9 @@ const TABS=[
   {h3:'Diamond meteors'},
   {k:'meteor.every',l:'A meteor every',u:'s',min:0,max:180,st:1,h:'0 = no meteors.'},
   {k:'meteor.count',l:'Diamonds per meteor',min:1,max:20,st:1},{k:'meteor.life',l:'Crystals last',u:'s',min:3,max:60,st:1}]},
- {id:'turret',name:'Turret',bal:1,table:'turret',cols:LV,rows:[['hp','Health'],['score','Diamonds dropped'],['range','Range'],['dmg','Shot damage'],['ud','Underdog × on damage'],['shotSpeed','Shot speed'],['waitMin','Shortest wait between shots (s)'],['waitMax','Longest wait between shots (s)'],['len','Cannon length']]},
- {id:'light',name:'Light factory',bal:1,table:'light',cols:LV,rows:UNITROWS.concat([['spread','Machine-gun spread (°)'],['slMin','Slalom width, min (squares)'],['slMax','Slalom width, max (squares)']])},
- {id:'heavy',name:'Heavy factory',bal:1,table:'heavy',cols:LV,rows:UNITROWS.concat([['len','Cannon length']])},
+ {id:'turret',name:'Turret',bal:1,table:'turret',cols:LV,rows:[['hp','Health'],['score','Diamonds dropped'],['bLoss','Diamonds lost when destroyed'],['range','Range'],['dmg','Shot damage'],['ud','Underdog × on damage'],['shotSpeed','Shot speed'],['waitMin','Shortest wait between shots (s)'],['waitMax','Longest wait between shots (s)'],['len','Cannon length']]},
+  {id:'light',name:'Light factory',bal:1,table:'light',cols:LV,rows:UNITROWS.concat([['bLoss','Diamonds lost when the factory is destroyed'],['loss','Diamonds lost when one dies'],['spread','Machine-gun spread (°)'],['slMin','Slalom width, min (squares)'],['slMax','Slalom width, max (squares)']])},
+ {id:'heavy',name:'Heavy factory',bal:1,table:'heavy',cols:LV,rows:UNITROWS.concat([['bLoss','Diamonds lost when the factory is destroyed'],['loss','Diamonds lost when one dies'],['len','Cannon length']])},
  {id:'ai',name:'Computer',bal:1,table:'ai',cols:['EASY','NORMAL','HARD'],note:'Changes apply to the next game.',rows:[['deployDelay','Waits this long after you deploy (s)'],['replan','Thinks every (s)'],['err','Aim error (px)'],['move','Stick strength (0–1)'],
    ['buildGap','Pause between builds (s)'],['laser','Laser use (0–2)'],['dodge','Dodging'],['align','Fires when this close in line (px)'],['fireP','Trigger discipline (0–1)'],['react','Threat awareness (0–1)'],['smart','Tactics (0–2)']]},
  {id:'grid',name:'Grid & size',items:[

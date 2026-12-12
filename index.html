@@ -1054,7 +1054,7 @@ function aiPlan(ai,s){
   else if(ai.rushWatch&&A.T>=ai.nextRush){ai.nextRush=A.T+4;ai.rushed=rushedBy(p);if(jugged(p)){const st=(ai.counters||COUNTERS).jug||'raider';if(st!==ai.strat){ai.strat=st;ai.S=STRATS[st];ai.build=null}}else if(ai.rushed){const st=(ai.counters||COUNTERS).rush||'breaker';if(st!==ai.strat){ai.strat=st;ai.S=STRATS[st];ai.build=null}}}
   if(!s.isDeployed){
     const eB=A.mainB[other(p)],eK=eB&&!eB.removed?eB.r*100+eB.c:-1;
-    if(!ai.spot||A.grid[ai.spot.r][ai.spot.c]||ai.spotE!==eK){
+    if(!ai.spot||A.grid[ai.spot.r][ai.spot.c]||ai.spotE!==eK||!coreOK(p,ai.spot.r,ai.spot.c)){
       ai.spot=null;ai.spotE=eK;
       if(S.rush&&eB){   // rush: a few rows in front of the enemy reactor
         for(const D of [4,5,3,6,7,8,9])for(const dc of [0,1,-1,2,-2]){const r=eB.r-f*D,c=eB.c+dc;
@@ -1063,8 +1063,8 @@ function aiPlan(ai,s){
         for(let i=0;i<20&&!ai.spot;i++){let k=3+Math.floor(rnd()*2);k=Math.max(k,ROWS-coreRows());const r=p===0?ROWS-1-k:k,c=1+Math.floor(rnd()*(COLS-2));if(!A.grid[r][c]&&coreOK(p,r,c))ai.spot={r,c}}
         for(let i=0;i<60&&!ai.spot;i++){const r=Math.floor(rnd()*ROWS),c=Math.floor(rnd()*COLS);if(!A.grid[r][c]&&coreOK(p,r,c))ai.spot={r,c}}
       }else if(eB&&d.smart>=1){   // the enemy is already down: set up as far from its reactor as I can, near my edge
-        let bv=-1e9;for(let k=0;k<2;k++)for(let c=0;c<COLS;c++){const r=p===0?k:ROWS-1-k;if(A.grid[r][c])continue;
-          const v=Math.hypot(r-eB.r,c-eB.c)+rnd()*1.5-(c===0||c===COLS-1?1:0);if(v>bv){bv=v;ai.spot={r,c}}}
+        let bv=-1e9;for(let k=0;k<Math.min(2,coreRows());k++)for(let c=0;c<COLS;c++){const r=p===0?k:ROWS-1-k;if(A.grid[r][c]||!coreOK(p,r,c))continue;
+          const v=Math.hypot(r-eB.r,c-eB.c)+rnd()*1.5;if(v>bv){bv=v;ai.spot={r,c}}}
       }
       const c0=Math.floor(COLS*.2),span=Math.max(1,COLS-2*c0),rr0=Math.min(ROWS-1,1);
       for(let i=0;i<40&&!ai.spot;i++){const c=c0+Math.floor(rnd()*span),k=Math.min(Math.max(0,Math.floor(ROWS/2)-2),zoneRows()-1,rr0+Math.floor(rnd()*2)),r=p===0?k:ROWS-1-k;if(!A.grid[r][c]&&coreOK(p,r,c))ai.spot={r,c}}

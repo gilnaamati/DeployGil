@@ -542,12 +542,13 @@ function startGame(){
   if(G.portrait)G.vsCPU=true;document.body.classList.add('playing');document.body.classList.toggle('tapdeploy',!!C.port.tapDeploy);
   G.A=newArena();A=G.A;G.mode='play';G.paused=false;G.curtain=1;
   if(G.watch){G.ai=newAI(0,G.diff);G.ais=[G.ai,newAI(1,G.diff)];G.lastVsCPU=true;document.body.classList.add('watching');setSpeed(G.speed||1)}
-  else{G.ai=G.vsCPU?newAI(0,G.diff):null;if(G.ai)G.ai.wait=true;G.ais=[G.ai,null];G.lastVsCPU=G.vsCPU}
+  else{G.ai=G.vsCPU?newAI(0,G.diff):null;if(G.ai){G.ai.wait=true;if(G.diff!=='EASY'&&AIK.learn)aiLearnInit(G.ai)}G.ais=[G.ai,null];G.lastVsCPU=G.vsCPU}
   for(const s of G.A.ships){resetShipPos(s);respawnShip(s)}
   music('IntroMusic',false,()=>{if(G.mode==='play'&&G.A&&!G.A.ending)music('BackgroundMusic',true)});
 }
 function gameOver(winner){
   if(G.mode!=='play')return;
+  learnEnd(winner);
   if(!G.A||!G.A.ending)stopMusic();G.victory=winner;G.mode='closing';G.paused=false;G.curtainAnim={from:1,to:0,t:0};sfx('MenuClose');
 }
 
@@ -557,6 +558,10 @@ function newArena(){
   const a={T:0,ev:[],grid:[],units:[],shots:[],ships:[],fx:[],dia:[],scores:[C.initialScore,C.initialScore],virt:[C.initialScore,C.initialScore],
     mainHp:[C.reactor.armor,C.reactor.armor],mainB:[null,null],deployT:[0,0],countdown:true,count:C.deployTimeout,nextL:[C.lightInterval/pace(),C.lightInterval/pace()],nextH:[C.heavyInterval/pace(),C.heavyInterval/pace()],ending:false,shake:0,rams:[0,0],lead:[0,0],lv:[0,0],met:[],nextMet:0,leadT:0,bsh:[null,null],bflash:[-9,-9],jug:[0,0],bfrac:[0,0],nb:[0,0],frame:null,banner:null,melt:0,over:0};
   for(let r=0;r<ROWS;r++)a.grid.push(new Array(COLS).fill(null));
+  // play-style statistics (what each side builds and how it deals damage): the learning computer reads these
+  const z9=()=>[0,0,0,0,0,0,0,0,0];
+  a.st={dmgB:[{},{}],dmgM:[{},{}],dmgU:[{},{}],spawn:[[0,0,0],[0,0,0]],built:[z9(),z9()],deaths:[0,0]};
+  a.prof=[{tAl:0,tEn:0,tJug:0,fwd:0,fwdN:0},{tAl:0,tEn:0,tJug:0,fwd:0,fwdN:0}];
   for(let p=0;p<2;p++)a.ships.push({p,x:W/2,y:0,hp:C.ship.hp,active:false,dead:false,spawnT:-1,lastShot:0,charging:false,chargeStart:0,stage:0,laser:null,
     isDeployed:false,newDeploy:true,hl:null,crash:{on:true,sx:0,sy:0},vx:0,vy:0,flash:0,noCredit:-9,kind:'S',radius:C.ship.radius});
   return a;
@@ -968,7 +973,7 @@ const STRATS={
 };
 const STRAT_NAMES=Object.keys(STRATS);
 // AI knobs found by headless self-play
-const AIK={loot:1,lootDist:110,lootRisk:2.5,lootMin:1.5,adaptHard:15,adaptNormal:30,hardAdapt:false};
+const AIK={learn:true,learnK:6,learnGap:.06,learnSwitches:3,learnFirst:14,learnEvery:12,learnTop:5,loot:1,lootDist:110,lootRisk:2.5,lootMin:1.5,adaptHard:15,adaptNormal:30,hardAdapt:false};
 // Hard adapts: what to switch to against an opponent that leans on [turrets, heavies, lights] (tuned from AI-vs-AI playtests)
 let COUNTERS={turret:'jugular',heavy:'raider',light:'breaker',mixed:'kamikaze',rush:'jugular',jug:'heavy'};
 const HARD_OPENINGS=['breaker','heavy','balanced'];   // the three strongest all-rounders in Dec 2026 self-play
@@ -1019,6 +1024,90 @@ function aiPickBuild(ai){
 }
 // the enemy mothership keeps going for my reactor (shots, lasers, rams worth half its shield + armour)
 function jugged(p){const me=A.mainB[p];return !!(me&&!me.removed&&(A.jug[p]||0)>.5*(me.maxHp+me.shMax))}
+// ===== the learning computer =====
+// Every style in STRATS has a measured fingerprint (LEARN_SIG: what it builds, where it fights, how it deals damage) and a
+// measured win rate against every other style (LEARN_M, from computer-vs-computer round robins). Against you it:
+//  1. guesses your style from your fingerprint (this match, blended with your average over past matches),
+//  2. predicts how well each of its styles does against that, corrected by what actually happened in your past matches,
+//  3. opens with a style picked by Thompson sampling (mostly the best bet, sometimes a promising one it is unsure about),
+//  4. re-reads you during the match and switches if another style looks clearly better.
+// What it learns is kept on this device (localStorage 'deploy-learn').
+const LEARN_FEATS=['turrets','heavies','lights','upgrades','reactor depth','buildings forward','ship in enemy half','ship on enemy reactor',
+  'dmg: ship shots','dmg: lasers','dmg: ship rams','dmg: light ships','dmg: heavy ships','dmg: turrets'];
+// measured Dec 2026 under the current default set: 24 styles, 16 games per pair, 12 fingerprint games per style
+let LEARN_SIG={"balanced":[0.394,0.247,0.359,0.427,0.25,0.004,0.019,0,0.209,0.286,0.002,0.266,0.165,0.072],"turtle":[0.871,0.056,0.073,0.346,0.289,0.031,0.088,0.01,0.196,0.331,0,0.031,0.043,0.398],"swarm":[0.063,0.107,0.83,0.254,0.258,0.008,0.011,0,0.203,0.31,0.003,0.423,0.057,0.005],"heavy":[0.093,0.804,0.102,0.219,0.208,0.002,0.022,0.004,0.214,0.384,0,0.01,0.39,0.002],"raider":[0.36,0.14,0.5,0.207,0.269,0,0.104,0.069,0.222,0.127,0.18,0.319,0.118,0.034],"sniper":[0.7,0.123,0.177,0.334,0.244,0.008,0.037,0.009,0.241,0.273,0,0.157,0.09,0.239],"upgrader":[0.508,0.217,0.275,0.626,0.25,0.003,0.024,0,0.178,0.262,0.003,0.273,0.236,0.048],"rusher":[0.883,0.058,0.059,0.047,0.367,0.062,0.13,0.021,0.308,0.376,0,0.045,0.043,0.228],"breaker":[0.155,0.734,0.111,0.555,0.203,0,0.01,0,0.209,0.203,0,0.033,0.549,0.006],"holdout":[0.94,0.027,0.033,0.264,0.286,0.036,0.1,0.009,0.233,0.307,0,0.018,0.059,0.382],"kamikaze":[0.161,0.145,0.694,0.168,0.25,0,0.156,0.12,0.185,0.116,0.1,0.501,0.08,0.018],"jugular":[0.261,0.131,0.609,0.236,0.264,0.007,0.055,0.008,0.218,0.319,0.015,0.379,0.058,0.011],"hunter":[0.362,0.216,0.422,0.32,0.261,0.002,0.049,0.009,0.219,0.318,0,0.251,0.155,0.057],"lancer":[0.07,0.268,0.662,0.282,0.225,0,0.019,0.001,0.189,0.285,0.001,0.354,0.168,0.002],"fortress":[0.773,0.203,0.024,0.423,0.258,0.06,0.11,0.001,0.195,0.197,0,0.018,0.166,0.425],"hive":[0.179,0.051,0.77,0.222,0.261,0,0.011,0.001,0.208,0.299,0,0.44,0.046,0.007],"blitz":[0.11,0.098,0.792,0.006,0.417,0.001,0.051,0.022,0.281,0.191,0,0.506,0.007,0.015],"tankrush":[0.092,0.834,0.074,0.037,0.317,0.005,0.055,0.009,0.296,0.449,0,0.047,0.192,0.016],"elite":[0.148,0.368,0.484,0.591,0.264,0,0.017,0.005,0.186,0.201,0,0.433,0.178,0.002],"spammer":[0.345,0.192,0.463,0.154,0.286,0,0.021,0.009,0.217,0.296,0.008,0.325,0.121,0.032],"ghost":[0.531,0.165,0.304,0.374,0.269,0.004,0.03,0.015,0.206,0.222,0,0.213,0.221,0.138],"vandal":[0.172,0.135,0.694,0.182,0.275,0,0.04,0.01,0.22,0.286,0.061,0.34,0.076,0.018],"siege":[0.07,0.871,0.059,0.516,0.264,0,0.009,0.003,0.207,0.383,0.001,0.018,0.39,0.001]},
+  LEARN_M={"balanced":{"balanced":0.5,"turtle":0.833,"swarm":0.667,"heavy":0.778,"raider":0.778,"sniper":0.611,"upgrader":0.389,"rusher":0.5,"breaker":0.111,"holdout":0.778,"kamikaze":0.556,"jugular":0.778,"hunter":0.611,"lancer":0.778,"fortress":0.611,"hive":0.778,"blitz":0.5,"tankrush":0.833,"elite":0.444,"spammer":0.722,"ghost":0.389,"vandal":0.556,"siege":0.611},"turtle":{"balanced":0.167,"turtle":0.5,"swarm":0.778,"heavy":0.056,"raider":0.556,"sniper":0.389,"upgrader":0.056,"rusher":0.556,"breaker":0.056,"holdout":0.444,"kamikaze":0.389,"jugular":0.778,"hunter":0.556,"lancer":0.278,"fortress":0.278,"hive":0.667,"blitz":0.722,"tankrush":0.722,"elite":0.056,"spammer":0.889,"ghost":0.278,"vandal":0.667,"siege":0.111},"swarm":{"balanced":0.333,"turtle":0.222,"swarm":0.5,"heavy":0.556,"raider":0.667,"sniper":0.222,"upgrader":0.722,"rusher":0.222,"breaker":0.556,"holdout":0.722,"kamikaze":0.5,"jugular":0.278,"hunter":0.444,"lancer":0.556,"fortress":0.333,"hive":0.444,"blitz":0.444,"tankrush":0.778,"elite":0.722,"spammer":0.167,"ghost":0.222,"vandal":0.389,"siege":0.778},"heavy":{"balanced":0.222,"turtle":0.944,"swarm":0.444,"heavy":0.5,"raider":0.722,"sniper":0.778,"upgrader":0.167,"rusher":0.556,"breaker":0.167,"holdout":0.944,"kamikaze":0.611,"jugular":0.5,"hunter":0.778,"lancer":0.556,"fortress":0.833,"hive":0.722,"blitz":0.333,"tankrush":0.833,"elite":0.167,"spammer":0.889,"ghost":0.5,"vandal":0.667,"siege":0.222},"raider":{"balanced":0.222,"turtle":0.444,"swarm":0.333,"heavy":0.278,"raider":0.5,"sniper":0.278,"upgrader":0.556,"rusher":0.444,"breaker":0.556,"holdout":0.667,"kamikaze":0.5,"jugular":0.222,"hunter":0.278,"lancer":0.556,"fortress":0.333,"hive":0.278,"blitz":0.5,"tankrush":0.667,"elite":0.611,"spammer":0.111,"ghost":0.167,"vandal":0.056,"siege":0.444},"sniper":{"balanced":0.389,"turtle":0.611,"swarm":0.778,"heavy":0.222,"raider":0.722,"sniper":0.5,"upgrader":0.167,"rusher":0.278,"breaker":0.111,"holdout":0.667,"kamikaze":0.556,"jugular":0.889,"hunter":0.5,"lancer":0.611,"fortress":0.333,"hive":0.833,"blitz":0.778,"tankrush":0.833,"elite":0.389,"spammer":0.889,"ghost":0.222,"vandal":0.833,"siege":0.444},"upgrader":{"balanced":0.611,"turtle":0.944,"swarm":0.278,"heavy":0.833,"raider":0.444,"sniper":0.833,"upgrader":0.5,"rusher":0.611,"breaker":0.778,"holdout":0.944,"kamikaze":0.278,"jugular":0.333,"hunter":0.611,"lancer":0.5,"fortress":0.944,"hive":0.556,"blitz":0.222,"tankrush":0.944,"elite":0.389,"spammer":0.889,"ghost":0.667,"vandal":0.333,"siege":0.778},"rusher":{"balanced":0.5,"turtle":0.444,"swarm":0.778,"heavy":0.444,"raider":0.556,"sniper":0.722,"upgrader":0.389,"rusher":0.5,"breaker":0.444,"holdout":0.556,"kamikaze":0.5,"jugular":0.556,"hunter":0.444,"lancer":0.556,"fortress":0.333,"hive":0.611,"blitz":0.778,"tankrush":0.889,"elite":0.389,"spammer":0.444,"ghost":0.278,"vandal":0.389,"siege":0.5},"breaker":{"balanced":0.889,"turtle":0.944,"swarm":0.444,"heavy":0.833,"raider":0.444,"sniper":0.889,"upgrader":0.222,"rusher":0.556,"breaker":0.5,"holdout":0.944,"kamikaze":0.111,"jugular":0.667,"hunter":0.778,"lancer":0.889,"fortress":0.889,"hive":0.611,"blitz":0.167,"tankrush":0.944,"elite":0.278,"spammer":0.944,"ghost":0.722,"vandal":0.444,"siege":0.556},"holdout":{"balanced":0.222,"turtle":0.556,"swarm":0.278,"heavy":0.056,"raider":0.333,"sniper":0.333,"upgrader":0.056,"rusher":0.444,"breaker":0.056,"holdout":0.5,"kamikaze":0.5,"jugular":0.722,"hunter":0.167,"lancer":0.222,"fortress":0.222,"hive":0.667,"blitz":0.778,"tankrush":0.611,"elite":0.111,"spammer":0.722,"ghost":0.167,"vandal":0.444,"siege":0.167},"kamikaze":{"balanced":0.444,"turtle":0.611,"swarm":0.5,"heavy":0.389,"raider":0.5,"sniper":0.444,"upgrader":0.722,"rusher":0.5,"breaker":0.889,"holdout":0.5,"kamikaze":0.5,"jugular":0.111,"hunter":0.5,"lancer":0.556,"fortress":0.444,"hive":0.333,"blitz":0.389,"tankrush":0.722,"elite":0.889,"spammer":0.278,"ghost":0.556,"vandal":0.444,"siege":0.944},"jugular":{"balanced":0.222,"turtle":0.222,"swarm":0.722,"heavy":0.5,"raider":0.778,"sniper":0.111,"upgrader":0.667,"rusher":0.444,"breaker":0.333,"holdout":0.278,"kamikaze":0.889,"jugular":0.5,"hunter":0.222,"lancer":0.611,"fortress":0.222,"hive":0.722,"blitz":0.611,"tankrush":0.722,"elite":0.722,"spammer":0.278,"ghost":0.167,"vandal":0.556,"siege":0.667},"hunter":{"balanced":0.389,"turtle":0.444,"swarm":0.556,"heavy":0.222,"raider":0.722,"sniper":0.5,"upgrader":0.389,"rusher":0.556,"breaker":0.222,"holdout":0.833,"kamikaze":0.5,"jugular":0.778,"hunter":0.5,"lancer":0.5,"fortress":0.111,"hive":0.611,"blitz":0.611,"tankrush":0.722,"elite":0.5,"spammer":0.389,"ghost":0.333,"vandal":0.722,"siege":0.444},"lancer":{"balanced":0.222,"turtle":0.722,"swarm":0.444,"heavy":0.444,"raider":0.444,"sniper":0.389,"upgrader":0.5,"rusher":0.444,"breaker":0.111,"holdout":0.778,"kamikaze":0.444,"jugular":0.389,"hunter":0.5,"lancer":0.5,"fortress":0.222,"hive":0.389,"blitz":0.444,"tankrush":0.611,"elite":0.722,"spammer":0.389,"ghost":0.389,"vandal":0.389,"siege":0.556},"fortress":{"balanced":0.389,"turtle":0.722,"swarm":0.667,"heavy":0.167,"raider":0.667,"sniper":0.667,"upgrader":0.056,"rusher":0.667,"breaker":0.111,"holdout":0.778,"kamikaze":0.556,"jugular":0.778,"hunter":0.889,"lancer":0.778,"fortress":0.5,"hive":0.889,"blitz":0.667,"tankrush":0.944,"elite":0.056,"spammer":0.889,"ghost":0.444,"vandal":0.889,"siege":0.056},"hive":{"balanced":0.222,"turtle":0.333,"swarm":0.556,"heavy":0.278,"raider":0.722,"sniper":0.167,"upgrader":0.444,"rusher":0.389,"breaker":0.389,"holdout":0.333,"kamikaze":0.667,"jugular":0.278,"hunter":0.389,"lancer":0.611,"fortress":0.111,"hive":0.5,"blitz":0.667,"tankrush":0.556,"elite":0.833,"spammer":0.111,"ghost":0.278,"vandal":0.5,"siege":0.778},"blitz":{"balanced":0.5,"turtle":0.278,"swarm":0.556,"heavy":0.667,"raider":0.5,"sniper":0.222,"upgrader":0.778,"rusher":0.222,"breaker":0.833,"holdout":0.222,"kamikaze":0.611,"jugular":0.389,"hunter":0.389,"lancer":0.556,"fortress":0.333,"hive":0.333,"blitz":0.5,"tankrush":0.778,"elite":0.944,"spammer":0.556,"ghost":0.333,"vandal":0.611,"siege":0.889},"tankrush":{"balanced":0.167,"turtle":0.278,"swarm":0.222,"heavy":0.167,"raider":0.333,"sniper":0.167,"upgrader":0.056,"rusher":0.111,"breaker":0.056,"holdout":0.389,"kamikaze":0.278,"jugular":0.278,"hunter":0.278,"lancer":0.389,"fortress":0.056,"hive":0.444,"blitz":0.222,"tankrush":0.5,"elite":0.222,"spammer":0.5,"ghost":0.056,"vandal":0.444,"siege":0.111},"elite":{"balanced":0.556,"turtle":0.944,"swarm":0.278,"heavy":0.833,"raider":0.389,"sniper":0.611,"upgrader":0.611,"rusher":0.611,"breaker":0.722,"holdout":0.889,"kamikaze":0.111,"jugular":0.278,"hunter":0.5,"lancer":0.278,"fortress":0.944,"hive":0.167,"blitz":0.056,"tankrush":0.778,"elite":0.5,"spammer":0.444,"ghost":0.722,"vandal":0.056,"siege":0.944},"spammer":{"balanced":0.278,"turtle":0.111,"swarm":0.833,"heavy":0.111,"raider":0.889,"sniper":0.111,"upgrader":0.111,"rusher":0.556,"breaker":0.056,"holdout":0.278,"kamikaze":0.722,"jugular":0.722,"hunter":0.611,"lancer":0.611,"fortress":0.111,"hive":0.889,"blitz":0.444,"tankrush":0.5,"elite":0.556,"spammer":0.5,"ghost":0.222,"vandal":0.833,"siege":0.444},"ghost":{"balanced":0.611,"turtle":0.722,"swarm":0.778,"heavy":0.5,"raider":0.833,"sniper":0.778,"upgrader":0.333,"rusher":0.722,"breaker":0.278,"holdout":0.833,"kamikaze":0.444,"jugular":0.833,"hunter":0.667,"lancer":0.611,"fortress":0.556,"hive":0.722,"blitz":0.667,"tankrush":0.944,"elite":0.278,"spammer":0.778,"ghost":0.5,"vandal":0.778,"siege":0.278},"vandal":{"balanced":0.444,"turtle":0.333,"swarm":0.611,"heavy":0.333,"raider":0.944,"sniper":0.167,"upgrader":0.667,"rusher":0.611,"breaker":0.556,"holdout":0.556,"kamikaze":0.556,"jugular":0.444,"hunter":0.278,"lancer":0.611,"fortress":0.111,"hive":0.5,"blitz":0.389,"tankrush":0.556,"elite":0.944,"spammer":0.167,"ghost":0.222,"vandal":0.5,"siege":0.778},"siege":{"balanced":0.389,"turtle":0.889,"swarm":0.222,"heavy":0.778,"raider":0.556,"sniper":0.556,"upgrader":0.222,"rusher":0.5,"breaker":0.444,"holdout":0.833,"kamikaze":0.056,"jugular":0.333,"hunter":0.556,"lancer":0.444,"fortress":0.944,"hive":0.222,"blitz":0.111,"tankrush":0.889,"elite":0.056,"spammer":0.556,"ghost":0.722,"vandal":0.222,"siege":0.5}};
+let LEARN=null;
+function learnLoad(){if(LEARN)return LEARN;try{LEARN=JSON.parse(localStorage.getItem('deploy-learn'))}catch(e){}
+  if(!LEARN||LEARN.v!==1)LEARN={v:1,games:0,prof:null,res:{},log:[]};return LEARN}
+function learnSave(){try{localStorage.setItem('deploy-learn',JSON.stringify(LEARN))}catch(e){}}
+function learnReset(){LEARN={v:1,games:0,prof:null,res:{},log:[]};learnSave()}
+function trackProf(){if(!A.prof)return;
+  for(const p of [0,1]){const s=A.ships[p],pr=A.prof[p];if(!s||!s.active||s.dead)continue;pr.tAl+=DT;
+    const r=Math.floor((s.y-F)/SQ);if(!homeHalf(p,r))pr.tEn+=DT;
+    const e=A.mainB[other(p)];if(e&&!e.removed&&Math.hypot(s.x-(e.c+.5)*SQ,s.y-(F+(e.r+.5)*SQ))<SQ*3)pr.tJug+=DT}
+  if(Math.round(A.T/DT)%15===0)for(const p of [0,1]){let n=0,f=0;   // twice a second: share of my buildings in the enemy half
+    for(const row of A.grid)for(const b of row)if(b&&b.p===p&&b.type!==MAIN&&b.state!==PRE){n++;if(!homeHalf(p,b.r))f++}
+    if(n){A.prof[p].fwd+=f/n;A.prof[p].fwdN++}}
+}
+function profOf(p){   // the side's fingerprint so far, 14 numbers between 0 and 1
+  const st=A.st,pr=A.prof[p],b=st.built[p];
+  const t=[b[0]+b[1]+b[2],b[3]+b[4]+b[5],b[6]+b[7]+b[8]],tot=t[0]+t[1]+t[2];
+  const up=b[1]+b[2]+b[4]+b[5]+b[7]+b[8],m=A.mainB[p];
+  const dep=m?(p===0?m.r:ROWS-1-m.r)/Math.max(1,ROWS/2):.3;
+  const d=st.dmgB[p],g=k=>d[k]||0,dm=[g('S'),g('Z'),g('cS'),g('L')+g('cL'),g('H')+g('cH'),g('T')],dt=dm.reduce((a,x)=>a+x,0);
+  return[...t.map(x=>tot?x/tot:1/3),tot?up/tot:0,Math.min(1,dep),pr.fwdN?pr.fwd/pr.fwdN:0,pr.tAl?pr.tEn/pr.tAl:0,pr.tAl?pr.tJug/pr.tAl:0,...dm.map(x=>dt?x/dt:1/6)];
+}
+function styleWeights(v){   // how much the fingerprint v looks like each style
+  const names=Object.keys(LEARN_SIG);if(!v||!names.length)return null;
+  const d2=names.map(n=>LEARN_SIG[n].reduce((a,x,i)=>a+(x-v[i])**2,0)),mn=Math.min(...d2),tau=.5*mn+.03;
+  const w=d2.map(x=>Math.exp(-(x-mn)/tau)),sw=w.reduce((a,x)=>a+x,0),o={};names.forEach((n,i)=>o[n]=w[i]/sw);return o}
+function predict(w){   // predicted win chance of each of my styles against a mix of styles
+  const o={};for(const s in LEARN_M){let e=0,t=0;for(const j in LEARN_M[s]){const q=w?(w[j]||0):1;e+=q*LEARN_M[s][j];t+=q}o[s]=t?e/t:.5}return o}
+function gammaS(a){if(a<1)return gammaS(a+1)*Math.pow(Math.random(),1/a);const d=a-1/3,c=1/Math.sqrt(9*d);
+  for(;;){let x,v;do{x=gauss();v=1+c*x}while(v<=0);v=v*v*v;const u=Math.random();if(u<1-.0331*x*x*x*x||Math.log(u)<.5*x*x+d*(1-v+Math.log(v)))return d*v}}
+function gauss(){let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+function learnPost(pred,w){   // prior from self-play (worth LEARN_K matches) + what really happened against this player
+  // (results are kept per pair "my style vs the style you played", and weighted by how much you look like each style now)
+  const L=learnLoad(),K=AIK.learnK,o={};
+  for(const s in pred){let a=0,n=0;const R=(L.res2||{})[s]||{};
+    if(w){for(const j in R){const q=w[j]||0;a+=q*R[j][0];n+=q*R[j][1]}}else{const r=L.res[s]||[0,0];a=r[0];n=r[1]}
+    o[s]=[1+K*pred[s]+a,1+K*(1-pred[s])+(n-a)]}return o}
+function setStrat(ai,st){if(st&&st!==ai.strat&&STRATS[st]){ai.strat=st;ai.S=STRATS[st];ai.build=null;ai.switches=(ai.switches||0)+1}}
+function aiLearnInit(ai){
+  const L=learnLoad();ai.learn=true;ai.rushWatch=false;ai.adaptive=false;ai.used={};ai.lastT=0;ai.switches=0;
+  const w0=styleWeights(L.prof),post=learnPost(predict(w0),w0);let best=null,bv=-1;
+  // Thompson sampling among the most promising styles only (so it never wastes a match on a style that can't win)
+  const mean=s=>post[s][0]/(post[s][0]+post[s][1]),cand=Object.keys(post).sort((a,b)=>mean(b)-mean(a)).slice(0,AIK.learnTop);
+  for(const s of cand){const x=gammaS(post[s][0]),y=gammaS(post[s][1]),v=x/(x+y);if(v>bv){bv=v;best=s}}
+  ai.strat=best||ai.strat;ai.S=STRATS[ai.strat];ai.opening=ai.strat;ai.nextLearn=AIK.learnFirst;ai.switches=0;
+}
+function aiLearnTick(ai){
+  ai.used[ai.strat]=(ai.used[ai.strat]||0)+(A.T-ai.lastT);ai.lastT=A.T;
+  if(A.T<ai.nextLearn)return;ai.nextLearn=A.T+AIK.learnEvery;
+  if(ai.switches>=AIK.learnSwitches)return;
+  const L=learnLoad(),h=other(ai.p),live=profOf(h),k=Math.min(1,A.T/90);
+  const v=L.prof?live.map((x,i)=>k*x+(1-k)*L.prof[i]):live;
+  const wv=styleWeights(v),post=learnPost(predict(wv),wv);let best=ai.strat,bv=-1;
+  for(const s in post){const m=post[s][0]/(post[s][0]+post[s][1]);if(m>bv){bv=m;best=s}}
+  const cur=post[ai.strat],cm=cur?cur[0]/(cur[0]+cur[1]):0;
+  if(best!==ai.strat&&bv-cm>AIK.learnGap)setStrat(ai,best);
+}
+function learnEnd(winner){   // credit each style by the share of the match it was played
+  const ai=G.ais&&G.ais.find(a=>a&&a.learn);if(!ai||ai.done||!A||!A.prof)return;ai.done=true;
+  aiLearnTick&&(ai.used[ai.strat]=(ai.used[ai.strat]||0)+(A.T-ai.lastT));
+  const L=learnLoad(),h=other(ai.p),res=winner===ai.p?1:winner===-1||winner===undefined?.5:0;
+  const tot=Object.values(ai.used).reduce((a,x)=>a+x,0)||1;
+  for(const s in ai.used){const r=L.res[s]||(L.res[s]=[0,0]);r[0]+=res*ai.used[s]/tot;r[1]+=ai.used[s]/tot}
+  const v=profOf(h);L.prof=L.prof?L.prof.map((x,i)=>.7*x+.3*v[i]):v;L.games++;
+  const w=styleWeights(v);if(w){L.res2=L.res2||{};for(const s in ai.used){const u=ai.used[s]/tot,R=L.res2[s]||(L.res2[s]={});
+    for(const j in w){if(w[j]<.02)continue;const r=R[j]||(R[j]=[0,0]);r[0]+=res*u*w[j];r[1]+=u*w[j]}}}
+  const top=w?Object.entries(w).sort((a,b)=>b[1]-a[1])[0][0]:'?';
+  const plan=Object.entries(ai.used).filter(e=>e[1]>3).map(e=>e[0]);
+  L.log.push({t:Date.now(),you:top,cpu:plan,res});if(L.log.length>30)L.log.shift();learnSave();
+  const nm=x=>x[0].toUpperCase()+x.slice(1);
+  G.learnInfo='You played like: '+nm(top)+'   ·   Computer: '+(plan.length?plan.map(nm).join(' → '):nm(ai.strat))+'   ·   match '+L.games+' it has learned from';
+}
 function rushedBy(p){
   // a rush: the enemy reactor was placed close to mine, or enemy turrets have crept into my half
   const me=A.mainB[p],en=A.mainB[other(p)];
@@ -1046,6 +1135,7 @@ function aiPlan(ai,s){
   const p=ai.p,d=ai.d,S=ai.S,f=fwd(p),AK=ai.k||AIK;
   if(ai.build&&(ai.build.removed||A.grid[ai.build.r][ai.build.c]!==ai.build))ai.build=null;
   ai.errX=(rnd()*2-1)*d.err;
+  if(ai.learn)aiLearnTick(ai);
   if(ai.adaptive&&A.T>=ai.nextAdapt){ai.nextAdapt=A.T+(ai.lvl==='HARD'?(ai.k||AIK).adaptHard:(ai.k||AIK).adaptNormal);aiAdapt(ai)}
   else if(ai.rushWatch&&A.T>=ai.nextRush){ai.nextRush=A.T+4;ai.rushed=rushedBy(p);if(jugged(p)){const st=(ai.counters||COUNTERS).jug||'raider';if(st!==ai.strat){ai.strat=st;ai.S=STRATS[st];ai.build=null}}else if(ai.rushed){const st=(ai.counters||COUNTERS).rush||'breaker';if(st!==ai.strat){ai.strat=st;ai.S=STRATS[st];ai.build=null}}}
   if(!s.isDeployed){
@@ -1367,6 +1457,7 @@ function spark(x,y,p){for(let i=0;i<4;i++){const a=rnd()*6.28,v=60+rnd()*80;A.fx
 // ----- Main simulation step (30 Hz, like the original) -----
 function step(){
   A=G.A;A.T+=DT;const T=A.T;
+  trackProf();
   const due=A.ev.filter(e=>e.t<=T);A.ev=A.ev.filter(e=>e.t>T);for(const e of due)e.f();
   if(A.countdown){A.count-=DT;if(A.count<=0){A.countdown=false;mustDeploy()}}
   for(const p of [0,1]){const m=drainMult(A.lv[p]||0)/udProd(p);   // power drain slows your own factories; being the underdog speeds them up
@@ -1859,7 +1950,8 @@ function drawCurtains(open,T){
     ctx.fillStyle='rgba(0,0,0,.85)';rr(lx,ly,430,190,12);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.15)';ctx.lineWidth=2;ctx.stroke();
     if(G.victory>=0){const t=TEAM[G.victory];ctx.textAlign='center';glow(t.c,24);ctx.fillStyle=t.c;ctx.font='64px "Black Ops One",sans-serif';ctx.fillText(t.n,UIW/2,ly+89);
       ctx.fillStyle='#fff';ctx.font='42px "Black Ops One",sans-serif';ctx.fillText('VICTORY',UIW/2,ly+144);noGlow();
-      if(G.lastVsCPU){ctx.fillStyle='#e8b54a';ctx.font='700 18px Rajdhani,sans-serif';ctx.fillText(G.watch?TEAM[G.victory].n+' WINS (CPU vs CPU, '+G.diff+')':G.victory===1?'YOU WIN':'THE COMPUTER WINS ('+G.diff+')',UIW/2,ly+176)}}
+      if(G.lastVsCPU){ctx.fillStyle='#e8b54a';ctx.font='700 18px Rajdhani,sans-serif';ctx.fillText(G.watch?TEAM[G.victory].n+' WINS (CPU vs CPU, '+G.diff+')':G.victory===1?'YOU WIN':'THE COMPUTER WINS ('+G.diff+')',UIW/2,ly+176);
+        if(G.learnInfo&&!G.watch){ctx.fillStyle='#9fb3c8';ctx.font='600 14px Rajdhani,sans-serif';ctx.fillText(G.learnInfo,UIW/2,ly+198)}}}
     else if(IMG.logo)ctx.drawImage(IMG.logo,lx+15,ly+6,400,179);
   });
 }
@@ -2106,6 +2198,10 @@ function renderParams(){
   let h=lockGrid?'<p class="pwarn">Grid and layout settings can only be changed from the main menu.</p>':'';
   if(tab.bal)h+=`<div class="setbar">Set: <b>${esc(curSet().name)}</b>${lockSet?' · read-only <button class="pb" type="button" data-a="dup">Make an editable copy</button>':''}</div>`;
   if(tab.custom==='sets')h+=renderSets();
+  if(tab.id==='ai'){const L=learnLoad(),nm=x=>x?x[0].toUpperCase()+x.slice(1):'?',lg=L.log.slice(-5).reverse();
+    h+=`<div class="setbar">Learning (Normal and Hard): it reads your style during each match and switches to the counter, and it remembers which of its styles beat you. Learned from <b>${L.games}</b> of your matches.`+
+      (lg.length?'<br>Recent: '+lg.map(e=>`you ${nm(e.you)} vs ${e.cpu.map(nm).join('→')||'?'} (${e.res===1?'CPU won':e.res===0?'you won':'draw'})`).join(' · '):'')+
+      ` <button class="pb" type="button" data-a="forget">Forget what it learned about me</button></div>`}
   if(tab.note)h+=`<p class="pnote">${tab.note}</p>`;
   if(tab.items)for(const it of tab.items){
     if(it.h3){h+=`<h3>${it.h3}</h3>`;continue}
@@ -2147,6 +2243,7 @@ function importText(txt){
 }
 pBody.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,x=curSet();
+  if(a==='forget'){learnReset();flash('The computer forgot your matches.');renderParams();return}
   if(a==='new'||a==='dup'){const o=addSet((x.locked?'My ':'')+x.name+(x.locked?'':' copy'),setVals(x),x.locked?'orig':x.base);selectSet(o.id);flash(`Created “${o.name}”.`);if(a==='dup')G.ptab='sets'}
   else if(a==='del'){if(x.locked)return;if(!confirmDel){confirmDel=true;b.textContent='Tap again to delete';setTimeout(()=>{confirmDel=false},2500);return}
     confirmDel=false;SETS.sets=SETS.sets.filter(o=>o!==x);selectSet((SETS.sets.find(o=>!o.locked)||SETS.sets[0]).id);flash(`Deleted “${x.name}”.`)}

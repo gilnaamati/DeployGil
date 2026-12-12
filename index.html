@@ -602,6 +602,7 @@ function deployBuilding(b,ship){
 }
 function deployDone(b){
   if(A.st)A.st.built[b.p][b.type*3+(b.deployedOnce?b.level:0)]++;
+  learnNote(b.p,'build');
   if(!b.deployedOnce){b.deployedOnce=true;b.state=DEPLOYED;b.nextAcq=A.T;spreadBuilding(b);b.state=READY}
   else{b.level++;loadLevel(b);b.state=READY}
 }
@@ -974,7 +975,7 @@ const STRATS={
 };
 const STRAT_NAMES=Object.keys(STRATS);
 // AI knobs found by headless self-play
-const AIK={learn:true,learnK:6,learnGap:.06,learnSwitches:3,learnFirst:14,learnEvery:12,learnTop:5,loot:1,lootDist:110,lootRisk:2.5,lootMin:1.5,adaptHard:15,adaptNormal:30,hardAdapt:false};
+const AIK={learn:true,learnK:6,learnGap:.06,learnSwitches:6,learnBuilds:3,learnShots:5,learnTop:5,loot:1,lootDist:110,lootRisk:2.5,lootMin:1.5,adaptHard:15,adaptNormal:30,hardAdapt:false};
 // Hard adapts: what to switch to against an opponent that leans on [turrets, heavies, lights] (tuned from AI-vs-AI playtests)
 let COUNTERS={turret:'jugular',heavy:'raider',light:'breaker',mixed:'kamikaze',rush:'jugular',jug:'heavy'};
 const HARD_OPENINGS=['breaker','heavy','balanced'];   // the three strongest all-rounders in Dec 2026 self-play
@@ -1081,11 +1082,18 @@ function aiLearnInit(ai){
   // Thompson sampling among the most promising styles only (so it never wastes a match on a style that can't win)
   const mean=s=>post[s][0]/(post[s][0]+post[s][1]),cand=Object.keys(post).sort((a,b)=>mean(b)-mean(a)).slice(0,AIK.learnTop);
   for(const s of cand){const x=gammaS(post[s][0]),y=gammaS(post[s][1]),v=x/(x+y);if(v>bv){bv=v;best=s}}
-  ai.strat=best||ai.strat;ai.S=STRATS[ai.strat];ai.opening=ai.strat;ai.nextLearn=AIK.learnFirst;ai.switches=0;
+  ai.strat=best||ai.strat;ai.S=STRATS[ai.strat];ai.opening=ai.strat;ai.learnNow=false;ai.nb=0;ai.hitN=0;ai.hitT=null;ai.switches=0;
+}
+// the learning computer re-guesses your style every few buildings you build (new or upgraded), and whenever your
+// mothership lands several shots in a row on the same target
+function learnNote(p,what,tgt){
+  const ai=G.ais&&G.ais.find(a=>a&&a.learn&&a.p!==p);if(!ai)return;
+  if(what==='build'){ai.nb=(ai.nb||0)+1;if(ai.nb>=AIK.learnBuilds){ai.nb=0;ai.learnNow=true}}
+  else{if(ai.hitT===tgt)ai.hitN++;else{ai.hitT=tgt;ai.hitN=1}if(ai.hitN>=AIK.learnShots){ai.hitN=0;ai.learnNow=true}}
 }
 function aiLearnTick(ai){
   ai.used[ai.strat]=(ai.used[ai.strat]||0)+(A.T-ai.lastT);ai.lastT=A.T;
-  if(A.T<ai.nextLearn)return;ai.nextLearn=A.T+AIK.learnEvery;
+  if(!ai.learnNow)return;ai.learnNow=false;
   if(ai.switches>=AIK.learnSwitches)return;
   const L=learnLoad(),h=other(ai.p),live=profOf(h),k=Math.min(1,A.T/90);
   const v=L.prof?live.map((x,i)=>k*x+(1-k)*L.prof[i]):live;
@@ -1281,8 +1289,8 @@ function collide(){
   for(const sh of A.shots){
     if(sh.remove)continue;
     const b=bAt(sh.x,sh.y);
-    if(b&&b.p!==sh.p&&hittableB(b)){if(sh.gfx===18)addEnergy(sh.p);hitBuilding(b,sh.dmg,sh.src,sh.ud);sh.remove=true;sh.hit=true;spark(sh.x,sh.y,sh.p);continue}
-    for(const o of enemiesOf(sh.p))if((sh.x-o.x)**2+(sh.y-o.y)**2<o.radius*o.radius){if(sh.gfx===18)addEnergy(sh.p);hitTarget(o,sh.dmg,sh.src,sh.ud);sh.remove=true;spark(sh.x,sh.y,sh.p);break}
+    if(b&&b.p!==sh.p&&hittableB(b)){if(sh.gfx===18){addEnergy(sh.p);learnNote(sh.p,'hit',b)}hitBuilding(b,sh.dmg,sh.src,sh.ud);sh.remove=true;sh.hit=true;spark(sh.x,sh.y,sh.p);continue}
+    for(const o of enemiesOf(sh.p))if((sh.x-o.x)**2+(sh.y-o.y)**2<o.radius*o.radius){if(sh.gfx===18){addEnergy(sh.p);learnNote(sh.p,'hit',o)}hitTarget(o,sh.dmg,sh.src,sh.ud);sh.remove=true;spark(sh.x,sh.y,sh.p);break}
   }
   // crash "shots" ride along with every unit and mothership
   for(const u of [...A.units,...A.ships]){

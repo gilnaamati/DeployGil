@@ -78,6 +78,7 @@ body.portrait.playing #ptop{display:flex;justify-content:space-between;align-sel
 #pLaser{position:absolute;right:0;bottom:0;width:30%;height:58%;display:none;font-size:18px;border-color:#ff6a5a;
   background:linear-gradient(to top,rgba(255,70,70,.55) var(--cp,0%),transparent var(--cp,0%)),linear-gradient(#2a2226,#120d0f)}
 body.portrait.tapdeploy.playing #pLaser{display:flex}
+#pLaser.blink{background:#fff;color:#1a0a0a;box-shadow:0 0 22px #fff}
 body.portrait:not(.playing) #pPause,body.portrait:not(.playing) #pParams{display:none}
 /* parameters screen */
 #params{position:fixed;inset:0;z-index:8;background:rgba(5,7,10,.97);display:flex;flex-direction:column;color:#dfe8ee;font:600 15px Rajdhani,sans-serif;
@@ -1632,8 +1633,15 @@ function drawReactorState(b,t,T){
       if(k<1&&!grace){ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,33,-Math.PI/2,-Math.PI/2+Math.PI*2*k);ctx.stroke()}
       ctx.restore()}}
 }
+// 0 = nothing, 1 = laser ready, 2 = mega laser ready; remember when it went up so the chargers can blink
+function laserLvl(s){const hits=G.portrait&&s.p===1,v=hits?(s.energy||0):(s.charging?A.T-s.chargeStart:0);
+  const L1=hits?C.hits.small:C.ship.laser[0].load,L2=Math.max(L1,hits?C.hits.big:C.ship.laser[1].load);return s.laser?0:v>=L2?2:v>=L1?1:0}
+function trackLaserReady(s){const l=laserLvl(s);if(l>(s.lzLvl||0))s.lzBlink=A.T;s.lzLvl=l}
+// quick blink for ~0.9 s after a laser becomes available: returns 0..1 (1 = flash on)
+const lzFlash=s=>{const d=A.T-(s.lzBlink??-9);return d>=0&&d<.9?(Math.floor(d*10)%2===0?1:0):0};
 function drawShip(s,T){
   const t=TEAM[s.p];
+  trackLaserReady(s);
   if(s.dead)return;
   ctx.save();ctx.translate(s.x,s.y);
   if(s.spawnT>=0&&T-s.spawnT<1){const k=(T-s.spawnT);
@@ -1710,6 +1718,7 @@ function drawShipRings(s,t,R,T){
       if(s.laser)glow('#ffd9a0',10);else if(full)glow('#ff8a1a',8+5*Math.sin(T*10));else if(ready&&!big)glow('#ffb060',7);
       ctx.fillStyle=s.laser?'#fff1dc':big?'#ff7400':'#ffbf73';wedge(ea-gp-(ea-gp-st)*f,ea-gp);noGlow();
     }
+    if(lzFlash(s)&&!s.laser&&i<(s.lzLvl===2?nSeg:n1)){glow('#fff',14);ctx.fillStyle='#fff';wedge(st,ea-gp);noGlow()}
   }
   // reactor health % at the top of the rings (toward the middle of the board for the top player)
   const mb=A.mainB[s.p];
@@ -1842,7 +1851,8 @@ function drawBar(p,T){
   const k1=Math.min(1,ct/L1),k2=Math.max(0,Math.min(1,(ct-L1)/Math.max(.01,L2-L1)));
   ctx.fillStyle=`rgba(${t.g},.75)`;ctx.fillRect(lx+3,15,144*(ct<L1?k1:k2),18);
   if(s.laser){ctx.fillStyle='#fff';ctx.fillRect(lx+3,15,144*Math.max(0,(s.laser.until-A.T)/(s.laser.big?C.ship.laser[1].dur:C.ship.laser[0].dur)),18)}
-  for(let i=0;i<2;i++){const on=ct>=(i?L2:L1);ctx.fillStyle=on?'#fff':'rgba(255,255,255,.1)';if(on)glow(t.c,12);rr(BW-56+i*22,14,16,20,3);ctx.fill();noGlow()}
+  if(lzFlash(s)){glow('#fff',16);ctx.fillStyle='#fff';rr(lx,12,150,24,4);ctx.fill();noGlow()}
+  for(let i=0;i<2;i++){const on=ct>=(i?L2:L1);ctx.fillStyle=on?(lzFlash(s)&&i===(s.lzLvl-1)?t.c:'#fff'):'rgba(255,255,255,.1)';if(on)glow(t.c,12);rr(BW-56+i*22,14,16,20,3);ctx.fill();noGlow()}
   ctx.fillStyle='rgba(220,240,255,.55)';ctx.font='700 11px Rajdhani,sans-serif';ctx.textAlign='left';
   let lab;
   if(G.watch)lab=TEAM[p].n+' · CPU '+(G.ais[p]?G.ais[p].lvl+' · '+G.ais[p].strat:'');
@@ -2320,7 +2330,7 @@ function updatePZone(){
     else if(ready)html=`<b>${P.fireOn==='release'?'LIFT FINGER':'TAP'}: ${e>=C.hits.big?'MEGA LASER':'LASER'}</b>${Math.floor(e)} / ${C.hits.big} hits`;
     else html=`<b>${G.paused?'PAUSED':'DRAG TO MOVE'}</b>Hover a blueprint to build · ${Math.floor(e)} / ${C.hits.small} hits for laser`;
     key=html+ready;
-    pLaser.style.setProperty('--cp',Math.min(100,e/C.hits.big*100)+'%');
+    pLaser.style.setProperty('--cp',Math.min(100,e/C.hits.big*100)+'%');pLaser.classList.toggle('blink',!!lzFlash(s));
     const lk=e>=C.hits.big?'MEGA':e>=C.hits.small?'LASER!':'LASER';
     const ef=Math.floor(e);if(pLaser.dataset.k!==lk+ef){pLaser.dataset.k=lk+ef;pLaser.innerHTML=lk+'<small>'+ef+' / '+(e>=C.hits.small?C.hits.big:C.hits.small)+'</small>'}
     document.getElementById('pPause').textContent=G.paused?'RESUME':'PAUSE';}

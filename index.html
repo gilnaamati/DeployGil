@@ -164,17 +164,17 @@ const C={
   ship:{radius:40,interval:.35,dmg:140,range:0,shotSpeed:400,crash:600,crashCore:600,udShot:1,udCrash:1,udLaser:1,hp:1000,respawn:2,turretLen:16,score:4,
         laser:[{load:4,w:5,dmg:12,dur:1.5},{load:8,w:7,dmg:16,dur:2}]},
   // firing: each turret / ship waits a random time between waitMin and waitMax between shots
-  turret:[{score:3,hp:2500,waitMin:.325,waitMax:.375,range:200,shotSpeed:600,len:35,dmg:52.5,gfx:6,ud:1},
-          {score:5,hp:1750,waitMin:.377,waitMax:.435,range:200,shotSpeed:600,len:46,dmg:84,gfx:7,ud:1},
-          {score:7,hp:2000,waitMin:1.17,waitMax:1.35,range:225,shotSpeed:400,len:54,dmg:490,gfx:8,ud:1}],
-  light:[{score:3,hp:1000,waitMin:1.235,waitMax:1.425,range:300,shotSpeed:500,dmg:140,gfx:2,uScore:1,uSpeed:350,crash:400,uHp:10,udShot:1,udCrash:1,spread:8,slMin:2,slMax:3},
-         {score:5,hp:1250,waitMin:1.04,waitMax:1.2,range:300,shotSpeed:550,dmg:210,gfx:3,uScore:2,uSpeed:250,crash:600,uHp:20,udShot:1,udCrash:1,spread:7,slMin:3,slMax:4},
-         {score:7,hp:1500,waitMin:.715,waitMax:.825,range:300,shotSpeed:500,dmg:280,gfx:4,uScore:4,uSpeed:300,crash:800,uHp:30,udShot:1,udCrash:1,spread:6,slMin:3,slMax:5}],
-  heavy:[{score:3,hp:1000,waitMin:.39,waitMax:.45,range:170,shotSpeed:500,dmg:105,len:20,uScore:2,uSpeed:75,crash:400,uHp:400,gfx:6,udShot:1,udCrash:1},
-         {score:5,hp:1250,waitMin:.65,waitMax:.75,range:220,shotSpeed:600,dmg:140,len:23,uScore:4,uSpeed:50,crash:500,uHp:700,gfx:7,udShot:1,udCrash:1},
-         {score:7,hp:1500,waitMin:.65,waitMax:.75,range:300,shotSpeed:400,dmg:210,len:26,uScore:6,uSpeed:30,crash:400,uHp:1000,gfx:8,udShot:1,udCrash:1}],
+  turret:[{score:3,hp:2500,waitMin:.325,waitMax:.375,range:4,shotSpeed:600,len:35,dmg:52.5,gfx:6,ud:1},
+          {score:5,hp:1750,waitMin:.377,waitMax:.435,range:4,shotSpeed:600,len:46,dmg:84,gfx:7,ud:1},
+          {score:7,hp:2000,waitMin:1.17,waitMax:1.35,range:4.5,shotSpeed:400,len:54,dmg:490,gfx:8,ud:1}],
+  light:[{score:3,hp:1000,waitMin:1.235,waitMax:1.425,range:6,shotSpeed:500,dmg:140,gfx:2,uScore:1,uSpeed:350,crash:400,uHp:10,udShot:1,udCrash:1,spread:8,slMin:2,slMax:3},
+         {score:5,hp:1250,waitMin:1.04,waitMax:1.2,range:6,shotSpeed:550,dmg:210,gfx:3,uScore:2,uSpeed:250,crash:600,uHp:20,udShot:1,udCrash:1,spread:7,slMin:3,slMax:4},
+         {score:7,hp:1500,waitMin:.715,waitMax:.825,range:6,shotSpeed:500,dmg:280,gfx:4,uScore:4,uSpeed:300,crash:800,uHp:30,udShot:1,udCrash:1,spread:6,slMin:3,slMax:5}],
+  heavy:[{score:3,hp:1000,waitMin:.39,waitMax:.45,range:3.4,shotSpeed:500,dmg:105,len:20,uScore:2,uSpeed:75,crash:400,uHp:400,gfx:6,udShot:1,udCrash:1},
+         {score:5,hp:1250,waitMin:.65,waitMax:.75,range:4.4,shotSpeed:600,dmg:140,len:23,uScore:4,uSpeed:50,crash:500,uHp:700,gfx:7,udShot:1,udCrash:1},
+         {score:7,hp:1500,waitMin:.65,waitMax:.75,range:6,shotSpeed:400,dmg:210,len:26,uScore:6,uSpeed:30,crash:400,uHp:1000,gfx:8,udShot:1,udCrash:1}],
   unitRadius:25,rotSpeed:10,fluct:20,deployTimeout:20,initialScore:30,maxDiamonds:40,diamondSpeed:250,
-  lightInterval:6.5,heavyInterval:13,cost:5,buildTime:.3,crashRange:99999,
+  lightInterval:6.5,heavyInterval:13,cost:5,buildTime:.3,crashRange:1999.98,
   hits:{small:7,big:15},   // mothership shots that must hit to charge the laser / mega laser (portrait rules)
   coreTurret:1,   // share of turret damage that reaches a reactor
   coreShip:1,     // mothership shot/laser damage multiplier against reactors
@@ -205,7 +205,7 @@ const C={
   opt:{autofire:false,shipRings:true},
   look:{mother:1.1,light:.72,heavy:.88},   // widths in squares (mothership 20% smaller than the original)
   pace:1,
-  _v:4,   // settings version, used to update changed defaults in saved settings
+  _v:5,   // settings version, used to update changed defaults in saved settings
   // trackpad control: the ship copies the thumb's movement, scaled so a small thumb slide moves one square
   track:{pxPerSquare:32,dead:8,hyst:.15,maxSpeed:1500},
   port:{ctrl:'trackpad',cols:8,hud:30,finger:.2,deployTime:.8,tapDeploy:false,tapMax:.28,tapSlop:12,fireOn:'release',top:46},
@@ -219,11 +219,16 @@ const DEF=JSON.parse(JSON.stringify(C));
 const REFW={mother:68,light:36,heavy:44};
 const kMother=()=>C.look.mother*SQ/REFW.mother, kLight=()=>C.look.light*SQ/REFW.light, kHeavy=()=>C.look.heavy*SQ/REFW.heavy;
 const pace=()=>Math.max(.05,C.pace);
+// ranges used to be stored in pixels (50 px = 1 square); from Dec 2026 every range is in squares
+function rangesToSquares(v){if(!v)return;const r=x=>+(x/50).toFixed(3);
+  for(const t of ['turret','light','heavy'])for(const l of v[t]||[])if(l&&l.range>20)l.range=r(l.range);
+  if(v.ship&&v.ship.range>20)v.ship.range=r(v.ship.range);if(v.crashRange>100)v.crashRange=Math.min(2000,r(v.crashRange))}
 function mergeP(t,src){for(const k in src){if(!(k in t))continue;if(t[k]&&typeof t[k]==='object'&&src[k]&&typeof src[k]==='object')mergeP(t[k],src[k]);else if(typeof src[k]===typeof t[k])t[k]=src[k]}}
 try{const sv=JSON.parse(localStorage.getItem('deploy-params')||'{}');mergeP(C,sv);
   if(!(sv._v>=2)){C.track.pxPerSquare=DEF.track.pxPerSquare}
   if(!(sv._v>=3)){C.port.deployTime=DEF.port.deployTime;C.move.snap=DEF.move.snap}
   if(!(sv._v>=4)){C.port.deployTime=DEF.port.deployTime}
+  if(!(sv._v>=5))rangesToSquares(C);
   C._v=DEF._v}catch(e){}
 let saveT=0;function saveParams(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('deploy-params',JSON.stringify(C))}catch(e){}},250)}
 // ===== Parameter sets: gameplay balance lives in named sets; controls, layout and volume stay global =====
@@ -237,30 +242,30 @@ const BAL_SPEC=balOf(DEF);
 // the original Flash game's numbers (on average the old "50% chance every interval" equals a wait between 1x and 3x the interval)
 const BAL_ORIG=withBal({
   ship:{interval:.5,dmg:200,crash:600,hp:1000,respawn:2,score:4,laser:[{load:4,w:5,dmg:12,dur:1.5},{load:8,w:7,dmg:16,dur:2}]},
-  turret:[{score:3,hp:2500,waitMin:.25,waitMax:.75,range:200,shotSpeed:600,dmg:75},{score:5,hp:1750,waitMin:.29,waitMax:.87,range:200,shotSpeed:600,dmg:120},
-          {score:7,hp:2000,waitMin:.9,waitMax:2.7,range:225,shotSpeed:400,dmg:700}],
-  light:[{score:3,hp:1000,waitMin:.95,waitMax:2.85,range:300,shotSpeed:500,dmg:200,uScore:1,uSpeed:700,crash:400,uHp:10},
-         {score:5,hp:1250,waitMin:.8,waitMax:2.4,range:300,shotSpeed:550,dmg:300,uScore:2,uSpeed:500,crash:600,uHp:20},
-         {score:7,hp:1500,waitMin:.55,waitMax:1.65,range:300,shotSpeed:500,dmg:400,uScore:4,uSpeed:600,crash:800,uHp:30}],
-  heavy:[{score:3,hp:1000,waitMin:.3,waitMax:.9,range:170,shotSpeed:500,dmg:150,uScore:2,uSpeed:150,crash:400,uHp:400},
-         {score:5,hp:1250,waitMin:.5,waitMax:1.5,range:220,shotSpeed:600,dmg:200,uScore:4,uSpeed:100,crash:500,uHp:700},
-         {score:7,hp:1500,waitMin:.5,waitMax:1.5,range:300,shotSpeed:400,dmg:300,uScore:6,uSpeed:60,crash:400,uHp:1000}],
-  reactor:{armor:7500},lightInterval:5,heavyInterval:10,buildTime:.8,crashRange:596,hits:{small:5,big:11},lightBase:0});
+  turret:[{score:3,hp:2500,waitMin:.25,waitMax:.75,range:4,shotSpeed:600,dmg:75},{score:5,hp:1750,waitMin:.29,waitMax:.87,range:4,shotSpeed:600,dmg:120},
+          {score:7,hp:2000,waitMin:.9,waitMax:2.7,range:4.5,shotSpeed:400,dmg:700}],
+  light:[{score:3,hp:1000,waitMin:.95,waitMax:2.85,range:6,shotSpeed:500,dmg:200,uScore:1,uSpeed:700,crash:400,uHp:10},
+         {score:5,hp:1250,waitMin:.8,waitMax:2.4,range:6,shotSpeed:550,dmg:300,uScore:2,uSpeed:500,crash:600,uHp:20},
+         {score:7,hp:1500,waitMin:.55,waitMax:1.65,range:6,shotSpeed:500,dmg:400,uScore:4,uSpeed:600,crash:800,uHp:30}],
+  heavy:[{score:3,hp:1000,waitMin:.3,waitMax:.9,range:3.4,shotSpeed:500,dmg:150,uScore:2,uSpeed:150,crash:400,uHp:400},
+         {score:5,hp:1250,waitMin:.5,waitMax:1.5,range:4.4,shotSpeed:600,dmg:200,uScore:4,uSpeed:100,crash:500,uHp:700},
+         {score:7,hp:1500,waitMin:.5,waitMax:1.5,range:6,shotSpeed:400,dmg:300,uScore:6,uSpeed:60,crash:400,uHp:1000}],
+  reactor:{armor:7500},lightInterval:5,heavyInterval:10,buildTime:.8,crashRange:11.92,hits:{small:5,big:11},lightBase:0});
 // Custom 1: tuned with thousands of headless computer-vs-computer games (portrait 8x12, Hard vs Hard, 7 play styles round-robin)
 const BAL_TUNED=withBal({
   ship:{dmg:45,hp:2500,crash:350,crashCore:700,score:3,respawn:4,laser:[{dmg:2},{dmg:2.8}]},reactor:{armor:7000},
-  turret:[{hp:1050,dmg:55,waitMin:.33,waitMax:.38,range:200},{hp:1875,dmg:105,waitMin:.37,waitMax:.43,range:220},{hp:2550,dmg:340,waitMin:1,waitMax:1.2,range:240}],
+  turret:[{hp:1050,dmg:55,waitMin:.33,waitMax:.38,range:4},{hp:1875,dmg:105,waitMin:.37,waitMax:.43,range:4.4},{hp:2550,dmg:340,waitMin:1,waitMax:1.2,range:4.8}],
   light:[{hp:750,uHp:160,dmg:60,crash:640},{hp:975,uHp:280,dmg:90,crash:935},{hp:1240,uHp:420,dmg:130,crash:1275}],
   // each heavy level outranges the turret level below it; a level-3 turret outranges every heavy
-  heavy:[{hp:750,uHp:750,dmg:80,range:175},{hp:975,uHp:950,dmg:115,range:210},{hp:1240,uHp:1200,dmg:150,range:235}],
+  heavy:[{hp:750,uHp:750,dmg:80,range:3.5},{hp:975,uHp:950,dmg:115,range:4.2},{hp:1240,uHp:1200,dmg:150,range:4.7}],
   coreZone:.5,coreTurret:.5,ai:{EASY:{buildGap:12,fireP:.3}},
   meteor:{every:35,spread:12,count:6,life:20,first:35}});   // v2: answers to the turret rush (reactor in your own half, turrets only half-hurt reactors)
-const TUNED_V=18;
+const TUNED_V=19;
 // light ships fire like machine guns: aimed, fast, slightly spread, short range. Per level: half the range and half the
 // damage per second of the heavy ship of the same level (never less than 15% above the level below).
 function mgun(v){const WT=[.1,.09,.08];let prev=0;
   v.light.forEach((l,i)=>{const h=v.heavy[i],hd=h.dmg/((h.waitMin+h.waitMax)/2),dps=Math.max(.5*hd,prev*1.15);prev=dps;
-    Object.assign(l,{waitMin:+(WT[i]*.9).toFixed(3),waitMax:+(WT[i]*1.1).toFixed(3),dmg:+(dps*WT[i]).toFixed(1),range:Math.round(.5*h.range),shotSpeed:700,spread:[8,7,6][i]})});return v}
+    Object.assign(l,{waitMin:+(WT[i]*.9).toFixed(3),waitMax:+(WT[i]*1.1).toFixed(3),dmg:+(dps*WT[i]).toFixed(1),range:+(.5*h.range).toFixed(2),shotSpeed:700,spread:[8,7,6][i]})});return v}
 // Pendulum: a slower game (ships at half speed, half the fire rate, double the damage), power drain on production,
 // a shielded reactor with a gambling core, a meltdown at 5:00, and the underdog damage lever.
 const BAL_PEND=withBal(clone(BAL_TUNED));mergeP(BAL_PEND,{
@@ -279,7 +284,7 @@ const BAL_PEND=withBal(clone(BAL_TUNED));mergeP(BAL_PEND,{
 mgun(BAL_SPEC);mgun(BAL_TUNED);mgun(BAL_PEND);
 // the default set (Dec 2026): Gil's tuned Pendulum, normalised from pace 0.75 to pace 1 (plays the same), then balanced by self-play
 // (smaller light-ship hit size, light damage/range tweaks, level-3 trims, a shallower reactor zone, less turret damage to reactors)
-const BAL_DEF=withBal({"ship":{"radius":46,"interval":0.4,"dmg":60,"range":0,"shotSpeed":420,"crash":500,"crashCore":600,"udShot":1,"udCrash":1,"udLaser":1,"hp":4000,"respawn":4,"turretLen":16,"score":20,"laser":[{"load":4,"w":5,"dmg":6.8,"dur":1.5},{"load":8,"w":7,"dmg":9.6,"dur":2}]},"turret":[{"score":2,"hp":1600,"waitMin":0.44,"waitMax":0.5067,"range":200,"shotSpeed":600,"len":35,"dmg":90,"gfx":6,"ud":1},{"score":6,"hp":2800,"waitMin":0.4933,"waitMax":0.5733,"range":220,"shotSpeed":600,"len":46,"dmg":170,"gfx":7,"ud":1},{"score":10,"hp":3800,"waitMin":1.3333,"waitMax":1.6,"range":240,"shotSpeed":400,"len":54,"dmg":540,"gfx":8,"ud":1}],"light":[{"score":3,"hp":750,"waitMin":0.12,"waitMax":0.1467,"range":120,"shotSpeed":700,"dmg":15,"gfx":2,"uScore":0.7,"uSpeed":187.5,"crash":830,"uHp":300,"udShot":1,"udCrash":1,"spread":8,"slMin":2,"slMax":3},{"score":7,"hp":975,"waitMin":0.108,"waitMax":0.132,"range":150,"shotSpeed":700,"dmg":20,"gfx":3,"uScore":3.8,"uSpeed":225,"crash":1215,"uHp":450,"udShot":1,"udCrash":1,"spread":7,"slMin":3,"slMax":4},{"score":11,"hp":1240,"waitMin":0.096,"waitMax":0.1173,"range":200,"shotSpeed":700,"dmg":30,"gfx":4,"uScore":6.9,"uSpeed":300,"crash":1660,"uHp":600,"udShot":1,"udCrash":1,"spread":6,"slMin":3,"slMax":5}],"heavy":[{"score":3,"hp":750,"waitMin":1.04,"waitMax":1.2,"range":200,"shotSpeed":500,"dmg":250,"len":20,"uScore":1,"uSpeed":28.125,"crash":400,"uHp":750,"gfx":6,"udShot":1,"udCrash":1},{"score":7,"hp":975,"waitMin":1.7333,"waitMax":2,"range":300,"shotSpeed":600,"dmg":325,"len":23,"uScore":8,"uSpeed":18.75,"crash":500,"uHp":950,"gfx":7,"udShot":1,"udCrash":1},{"score":11,"hp":1240,"waitMin":1.7333,"waitMax":2,"range":400,"shotSpeed":400,"dmg":450,"len":26,"uScore":15,"uSpeed":11.25,"crash":400,"uHp":1200,"gfx":8,"udShot":1,"udCrash":1}],"reactor":{"shield":1300,"regen":50,"delay":3,"armor":650,"stability":1100,"maxChance":0.75,"grace":0},"unitRadius":25,"rotSpeed":7.5,"fluct":20,"deployTimeout":20,"initialScore":30,"maxDiamonds":40,"diamondSpeed":250,"lightInterval":4,"heavyInterval":11.4667,"cost":5,"buildTime":0.3,"crashRange":99999,"pace":1,"ai":{"EASY":{"replan":1.1,"err":60,"move":0.4,"deployDelay":4,"buildGap":9,"laser":0,"dodge":0,"align":24,"smart":0,"fireP":0.2,"react":0.4},"NORMAL":{"replan":0.45,"err":16,"move":0.8,"deployDelay":2,"buildGap":0,"laser":1,"dodge":0.5,"align":18,"smart":1,"fireP":0.85,"react":0.75},"HARD":{"replan":0.3,"err":0,"move":1,"deployDelay":2,"buildGap":0,"laser":2,"dodge":0.5,"align":18,"smart":2,"fireP":1,"react":1}},"hits":{"small":14,"big":30},"lightBase":0.5,"lightRetarget":6.6667,"coreTurret":0.35,"coreCrash":1,"coreShip":1,"coreZone":0.34,"meteor":{"every":0,"spread":12,"count":6,"life":20,"first":35},"meltdown":{"at":300,"rate":20},"overload":{"at":240,"mult":2},"power":{"start":3,"full":25,"cap":1.5,"curve":2.32},"underdog":{"start":3,"full":10,"max":1,"curve":2,"cap":4,"bank":1,"prod":1.6,"respUnder":1.5,"respLeader":7,"charge":1},"bpFade":10,"eco":{"on":true,"n1":2,"m1":4,"n2":5,"m2":2,"n3":7,"m3":1.2,"n4":9,"m4":1},"lightHit":0.85});
+const BAL_DEF=withBal({"ship":{"radius":46,"interval":0.4,"dmg":60,"range":0,"shotSpeed":420,"crash":500,"crashCore":600,"udShot":1,"udCrash":1,"udLaser":1,"hp":4000,"respawn":4,"turretLen":16,"score":20,"laser":[{"load":4,"w":5,"dmg":6.8,"dur":1.5},{"load":8,"w":7,"dmg":9.6,"dur":2}]},"turret":[{"score":2,"hp":1600,"waitMin":0.44,"waitMax":0.5067,"range":4.0,"shotSpeed":600,"len":35,"dmg":90,"gfx":6,"ud":1},{"score":6,"hp":2800,"waitMin":0.4933,"waitMax":0.5733,"range":4.4,"shotSpeed":600,"len":46,"dmg":170,"gfx":7,"ud":1},{"score":10,"hp":3800,"waitMin":1.3333,"waitMax":1.6,"range":4.8,"shotSpeed":400,"len":54,"dmg":540,"gfx":8,"ud":1}],"light":[{"score":3,"hp":750,"waitMin":0.12,"waitMax":0.1467,"range":2.4,"shotSpeed":700,"dmg":15,"gfx":2,"uScore":0.7,"uSpeed":187.5,"crash":830,"uHp":300,"udShot":1,"udCrash":1,"spread":8,"slMin":2,"slMax":3},{"score":7,"hp":975,"waitMin":0.108,"waitMax":0.132,"range":3.0,"shotSpeed":700,"dmg":20,"gfx":3,"uScore":3.8,"uSpeed":225,"crash":1215,"uHp":450,"udShot":1,"udCrash":1,"spread":7,"slMin":3,"slMax":4},{"score":11,"hp":1240,"waitMin":0.096,"waitMax":0.1173,"range":4.0,"shotSpeed":700,"dmg":30,"gfx":4,"uScore":6.9,"uSpeed":300,"crash":1660,"uHp":600,"udShot":1,"udCrash":1,"spread":6,"slMin":3,"slMax":5}],"heavy":[{"score":3,"hp":750,"waitMin":1.04,"waitMax":1.2,"range":2,"shotSpeed":500,"dmg":250,"len":20,"uScore":1,"uSpeed":28.125,"crash":400,"uHp":750,"gfx":6,"udShot":1,"udCrash":1},{"score":7,"hp":975,"waitMin":1.7333,"waitMax":2,"range":2.5,"shotSpeed":600,"dmg":325,"len":23,"uScore":8,"uSpeed":18.75,"crash":500,"uHp":950,"gfx":7,"udShot":1,"udCrash":1},{"score":11,"hp":1240,"waitMin":1.7333,"waitMax":2,"range":3,"shotSpeed":400,"dmg":450,"len":26,"uScore":15,"uSpeed":11.25,"crash":400,"uHp":1200,"gfx":8,"udShot":1,"udCrash":1}],"reactor":{"shield":1300,"regen":50,"delay":3,"armor":650,"stability":1100,"maxChance":0.75,"grace":0},"unitRadius":25,"rotSpeed":7.5,"fluct":20,"deployTimeout":20,"initialScore":30,"maxDiamonds":40,"diamondSpeed":250,"lightInterval":4,"heavyInterval":11.4667,"cost":5,"buildTime":0.3,"crashRange":1999.98,"pace":1,"ai":{"EASY":{"replan":1.1,"err":60,"move":0.4,"deployDelay":4,"buildGap":9,"laser":0,"dodge":0,"align":24,"smart":0,"fireP":0.2,"react":0.4},"NORMAL":{"replan":0.45,"err":16,"move":0.8,"deployDelay":2,"buildGap":0,"laser":1,"dodge":0.5,"align":18,"smart":1,"fireP":0.85,"react":0.75},"HARD":{"replan":0.3,"err":0,"move":1,"deployDelay":2,"buildGap":0,"laser":2,"dodge":0.5,"align":18,"smart":2,"fireP":1,"react":1}},"hits":{"small":14,"big":30},"lightBase":0.5,"lightRetarget":6.6667,"coreTurret":0.35,"coreCrash":1,"coreShip":1,"coreZone":0.34,"meteor":{"every":0,"spread":12,"count":6,"life":20,"first":35},"meltdown":{"at":300,"rate":20},"overload":{"at":240,"mult":2},"power":{"start":3,"full":25,"cap":1.5,"curve":2.32},"underdog":{"start":3,"full":10,"max":1,"curve":2,"cap":4,"bank":1,"prod":1.6,"respUnder":1.5,"respLeader":7,"charge":1},"bpFade":10,"eco":{"on":true,"n1":2,"m1":4,"n2":5,"m2":2,"n3":7,"m3":1.2,"n4":9,"m4":1},"lightHit":0.85});
 const BASES={def:BAL_DEF,tuned:BAL_TUNED,spec:BAL_SPEC,orig:BAL_ORIG,pend:BAL_PEND};
 function defaultSets(){return{active:'d1',tv:TUNED_V,sets:[
   {id:'orig',name:'Original values',locked:true,base:'orig'},
@@ -299,6 +304,7 @@ if((SETS.tv||1)<TUNED_V){for(const x of SETS.sets)if(x.base==='tuned'&&!x.edited
     if(!SETS.sets.some(x=>x.base==='pend')){const i=SETS.sets.findIndex(x=>x.id==='c1');SETS.sets.splice(i<0?1:i+1,0,{id:'p1',name:'Pendulum (experiment)',base:'pend',v:clone(BAL_PEND)})}
     SETS.active='p1'}
   if((SETS.tv||1)<17)for(const x of SETS.sets)if(!x.locked)mgun(x.v);
+  if((SETS.tv||1)<19)for(const x of SETS.sets)if(x.v)rangesToSquares(x.v);
   if((SETS.tv||1)<18&&!SETS.sets.some(x=>x.base==='def')){const i=SETS.sets.findIndex(x=>x.id==='orig');SETS.sets.splice(i+1,0,{id:'d1',name:'Default',base:'def',v:clone(BAL_DEF)});SETS.active='d1'}
   for(const x of SETS.sets)if(x.base==='def'&&!x.edited)x.v=clone(BAL_DEF);
   SETS.tv=TUNED_V;try{localStorage.setItem('deploy-sets',JSON.stringify(SETS))}catch(e){}}
@@ -664,7 +670,7 @@ function updateBuilding(b){
   if(b.type===MAIN&&b.state!==PRE&&b.sh<b.shMax&&A.T-b.shT>=C.reactor.delay)b.sh=Math.min(b.shMax,b.sh+C.reactor.regen*DT);
   if(b.type!==TURRET||!b.deployedOnce)return;
   const L=stats(TURRET)[b.level-1],cx=b.x+SQ/2,cy=b.y+SQ/2;
-  if(A.T>=b.nextAcq||goneTarget(b.tgt,cx,cy,L.range)){b.nextAcq=A.T+.25;b.tgt=getTarget(cx,cy,L.range,b.p)}
+  if(A.T>=b.nextAcq||goneTarget(b.tgt,cx,cy,L.range*SQ)){b.nextAcq=A.T+.25;b.tgt=getTarget(cx,cy,L.range*SQ,b.p)}
   if(!b.tgt)return;
   const q=tPos(b.tgt);b.tAng=norm(deg(Math.atan2(q.y-cy,q.x-cx))+90);
   const d=norm(b.tAng-b.rot),rs=C.rotSpeed*pace();
@@ -672,7 +678,7 @@ function updateBuilding(b){
   b.rot=b.tAng;
   if(A.T>=(b.nextShot||0)){
     const r=norm(b.rot+rnd()*C.fluct-C.fluct/2),a=r-90;
-    addShot({p:b.p,x:cx+L.len*Math.cos(rad(a)),y:cy+L.len*Math.sin(rad(a)),a,speed:L.shotSpeed,range:L.range,dmg:L.dmg,gfx:L.gfx,src:'T',ud:L.ud});
+    addShot({p:b.p,x:cx+L.len*Math.cos(rad(a)),y:cy+L.len*Math.sin(rad(a)),a,speed:L.shotSpeed,range:L.range*SQ,dmg:L.dmg,gfx:L.gfx,src:'T',ud:L.ud});
     b.recoil=A.T;b.nextShot=A.T+waitOf(L);sfx('CannonShootL'+b.level,.6);
   }
 }
@@ -684,7 +690,7 @@ function produce(type,p){
 }
 function spawnUnit(b){
   const L=stats(b.type)[b.level-1],cx=b.x+SQ/2,cy=b.y+SQ/2,p=b.p;
-  const u={p,level:b.level,L,x:cx,y:cy,hp:L.uHp,maxHp:L.uHp,score:L.uScore,range:L.range,gfx:L.gfx,
+  const u={p,level:b.level,L,x:cx,y:cy,hp:L.uHp,maxHp:L.uHp,score:L.uScore,range:L.range*SQ,gfx:L.gfx,
     nextShot:A.T+waitOf(L),crash:{on:true,sx:cx,sy:cy,dmg:L.crash},radius:C.unitRadius,remove:false,flash:0,born:A.T};
   if(b.type===LIGHT){Object.assign(u,{kind:'L',speed:L.uSpeed,dir:rnd()<.5?-1:1,courseSet:false,lastTarget:0,rot:0})}
   else Object.assign(u,{kind:'H',speed:L.uSpeed,vx:L.uSpeed,vy:0,inRow:true,movingLeft:false,nextRowY:cy+fwd(p)*SQ,trot:p===0?180:0,target:null,len:L.len});
@@ -698,11 +704,11 @@ function unitShoot(u){
   if(u.kind==='L'){
     // machine gun: aimed straight at the target with a slight spread
     const q=tPos(u.target),sp=L.spread||0,a=deg(Math.atan2(q.y-u.y,q.x-u.x))+(rnd()-.5)*sp;
-    addShot({p:u.p,x:u.x,y:u.y,a,speed:L.shotSpeed,range:L.range,dmg:L.dmg,gfx:L.gfx,src:'L',ud:L.udShot});u.recoil=A.T;
+    addShot({p:u.p,x:u.x,y:u.y,a,speed:L.shotSpeed,range:L.range*SQ,dmg:L.dmg,gfx:L.gfx,src:'L',ud:L.udShot});u.recoil=A.T;
     if(A.T-(u.sfxT||-9)>=.18){u.sfxT=A.T;sfx('LightShipShootL'+u.level,.25)}
   }else{
     u.trot=norm(u.trot+rnd()*C.fluct-C.fluct/2);const a=u.trot-90;
-    addShot({p:u.p,x:u.x+u.len*Math.cos(rad(a)),y:u.y+u.len*Math.sin(rad(a)),a,speed:L.shotSpeed,range:L.range,dmg:L.dmg,gfx:L.gfx,src:'H',ud:L.udShot});u.recoil=A.T;
+    addShot({p:u.p,x:u.x+u.len*Math.cos(rad(a)),y:u.y+u.len*Math.sin(rad(a)),a,speed:L.shotSpeed,range:L.range*SQ,dmg:L.dmg,gfx:L.gfx,src:'H',ud:L.udShot});u.recoil=A.T;
     sfx('HeavyShipShootL'+u.level,.45);
   }
 }
@@ -719,7 +725,7 @@ function updateUnit(u){
     u.x=u.sx0+Math.sin(u.ph)*u.amp;u.y+=u.vdir*vy*DT;
     if(u.y>H-F-SQ*.4){u.y=H-F-SQ*.4;u.vdir=-1}else if(u.y<F+SQ*.4){u.y=F+SQ*.4;u.vdir=1}
     u.rot=deg(Math.atan2(u.y-oy,u.x-ox))+90;
-    if(A.T>=(u.nextAcq||0)||goneTarget(u.target,u.x,u.y,u.L.range)){u.nextAcq=A.T+.15;u.target=getTarget(u.x,u.y,u.L.range,u.p)}
+    if(A.T>=(u.nextAcq||0)||goneTarget(u.target,u.x,u.y,u.L.range*SQ)){u.nextAcq=A.T+.15;u.target=getTarget(u.x,u.y,u.L.range*SQ,u.p)}
   }else{
     u.x+=u.vx*DT*pace();u.y+=u.vy*DT*pace();
     if(u.y>H-F||u.y<F){u.remove=true;return}
@@ -728,7 +734,7 @@ function updateUnit(u){
     }else if((u.p===0&&u.y>=u.nextRowY)||(u.p===1&&u.y<=u.nextRowY)){
       u.nextRowY=u.y+fwd(u.p)*SQ;u.vy=0;u.inRow=true;u.movingLeft=!u.movingLeft;u.vx=u.movingLeft?-u.speed:u.speed;
     }
-    if(A.T>=(u.nextAcq||0)||goneTarget(u.target,u.x,u.y,u.L.range)){u.nextAcq=A.T+.25;u.target=getTarget(u.x,u.y,u.L.range,u.p)}
+    if(A.T>=(u.nextAcq||0)||goneTarget(u.target,u.x,u.y,u.L.range*SQ)){u.nextAcq=A.T+.25;u.target=getTarget(u.x,u.y,u.L.range*SQ,u.p)}
     if(u.target){const q=tPos(u.target);const ta=norm(deg(Math.atan2(q.y-u.y,q.x-u.x))+90);const d=norm(ta-u.trot);
       const rs=C.rotSpeed*pace();u.aimed=Math.abs(d)<=rs;u.trot=u.aimed?ta:norm(u.trot+Math.sign(d)*rs)}
   }
@@ -789,7 +795,7 @@ function shipShoot(s){
   if(s.laser)return;
   if(A.T-s.lastShot>C.ship.interval){
     s.lastShot=A.T;const a=s.p===0?90:-90;
-    addShot({p:s.p,x:s.x,y:s.y+fwd(s.p)*C.ship.turretLen,a,speed:C.ship.shotSpeed,range:C.ship.range>0?C.ship.range:H,dmg:C.ship.dmg,gfx:18,src:'S',ud:C.ship.udShot});
+    addShot({p:s.p,x:s.x,y:s.y+fwd(s.p)*C.ship.turretLen,a,speed:C.ship.shotSpeed,range:C.ship.range>0?C.ship.range*SQ:H,dmg:C.ship.dmg,gfx:18,src:'S',ud:C.ship.udShot});
     sfx('MainShipShot',.22);
   }
 }
@@ -978,7 +984,7 @@ const STRAT_NAMES=Object.keys(STRATS);
 const AIK={learn:true,learnK:6,learnGap:.06,learnSwitches:6,learnBuilds:3,learnShots:5,learnTop:5,loot:1,lootDist:110,lootRisk:2.5,lootMin:1.5,adaptHard:15,adaptNormal:30,hardAdapt:false};
 // Hard adapts: what to switch to against an opponent that leans on [turrets, heavies, lights] (tuned from AI-vs-AI playtests)
 let COUNTERS={turret:'jugular',heavy:'raider',light:'breaker',mixed:'kamikaze',rush:'jugular',jug:'heavy'};
-const HARD_OPENINGS=['breaker','heavy','balanced'];   // the three strongest all-rounders in Dec 2026 self-play
+const HARD_OPENINGS=['balanced','turtle','rusher'];   // strongest openers once heavy ships got short (2-3 square) ranges
 const NORMAL_POOL=['balanced','kamikaze','swarm','fortress','hunter','siege','blitz','hive','ghost'];   // mid-strength styles, so Hard stays harder   // Normal plays one of these, picked at random   // best openers in self-play
 function newAI(p,lvl,strat){
   const d=C.ai[lvl];
@@ -990,8 +996,8 @@ const center=b=>({x:b.x+SQ/2,y:b.y+SQ/2});
 function dangerAt(p,x,y,margin){
   let d=0;
   for(const row of A.grid)for(const b of row){if(!b||b.p===p||b.type!==TURRET||!b.deployedOnce||b.removed)continue;
-    const c=center(b),R=stats(TURRET)[b.level-1].range+margin;if((c.x-x)**2+(c.y-y)**2<R*R)d++}
-  for(const u of A.units)if(u.p!==p&&!u.remove&&u.kind==='H'&&(u.x-x)**2+(u.y-y)**2<(u.L.range+margin)**2)d+=.5;
+    const c=center(b),R=stats(TURRET)[b.level-1].range*SQ+margin;if((c.x-x)**2+(c.y-y)**2<R*R)d++}
+  for(const u of A.units)if(u.p!==p&&!u.remove&&u.kind==='H'&&(u.x-x)**2+(u.y-y)**2<(u.L.range*SQ+margin)**2)d+=.5;
   return d;
 }
 function aiBuildValid(ai,b){
@@ -1296,7 +1302,7 @@ function collide(){
   for(const u of [...A.units,...A.ships]){
     if(u.kind==='S'?!u.active:u.remove)continue;
     if(!u.crash.on)continue;
-    if((u.x-u.crash.sx)**2+(u.y-u.crash.sy)**2>C.crashRange**2){u.crash.on=false;continue}
+    if((u.x-u.crash.sx)**2+(u.y-u.crash.sy)**2>(C.crashRange*SQ)**2){u.crash.on=false;continue}
     const dmg=u.kind==='S'?C.ship.crash:u.crash.dmg;
     const b=bAt(u.x,u.y);
     if(b&&b.p!==u.p&&hittableB(b)){if(u.kind==='S'&&b.type===MAIN)A.rams[b.p]=(A.rams[b.p]||0)+1;hitBuilding(b,u.kind==='S'&&b.type===MAIN?C.ship.crashCore:dmg,'c'+u.kind,u.kind==='S'?C.ship.udCrash:u.L.udCrash);kamikaze(u);continue}
@@ -2056,7 +2062,7 @@ function drawOverlay(){
 // ===== Parameters screen =====
 const LV=['Level 1','Level 2','Level 3'];
 const UNITROWS=[['hp','Building health'],['score','Diamonds dropped when destroyed'],['uHp','Ship health'],['uSpeed','Ship speed'],['crash','Crash damage'],['udCrash','Underdog × on crashes'],
-  ['dmg','Shot damage'],['udShot','Underdog × on shots'],['shotSpeed','Shot speed'],['range','Shot range'],['waitMin','Shortest wait between shots (s)'],['waitMax','Longest wait between shots (s)'],['uScore','Diamonds dropped by ship']];
+  ['dmg','Shot damage'],['udShot','Underdog × on shots'],['shotSpeed','Shot speed'],['range','Shot range (squares)'],['waitMin','Shortest wait between shots (s)'],['waitMax','Longest wait between shots (s)'],['uScore','Diamonds dropped by ship']];
 const TABS=[
  {id:'sets',name:'Sets',custom:'sets'},
  {id:'controls',name:'Controls',items:[
@@ -2089,7 +2095,7 @@ const TABS=[
   {k:'ship.interval',l:'Time between shots',u:'s',min:.05,max:2,st:.05},
   {k:'hits.small',l:'Hits to charge the laser',min:1,max:60,st:1,h:'Portrait mode: your shots that hit charge the laser.'},
   {k:'hits.big',l:'Hits to charge the mega laser',min:2,max:90,st:1},{k:'ship.dmg',l:'Shot damage',min:10,max:2000,st:10},
-  {k:'ship.shotSpeed',l:'Shot speed',u:'px/s',min:100,max:1500,st:10},{k:'ship.range',l:'Shot range',u:'px',min:0,max:1500,st:10,h:'0 = across the whole board. 50 px = one square.'},{k:'ship.crash',l:'Crash damage',min:0,max:3000,st:50},{k:'ship.crashCore',l:'Crash damage to a reactor',min:0,max:6000,st:50,h:'A suicide run: flying your mothership into the enemy reactor.'},
+  {k:'ship.shotSpeed',l:'Shot speed',u:'px/s',min:100,max:1500,st:10},{k:'ship.range',l:'Shot range',u:'squares',min:0,max:30,st:.1,h:'0 = across the whole board.'},{k:'ship.crash',l:'Crash damage',min:0,max:3000,st:50},{k:'ship.crashCore',l:'Crash damage to a reactor',min:0,max:6000,st:50,h:'A suicide run: flying your mothership into the enemy reactor.'},
   {k:'ship.udShot',l:'Underdog × on shots',min:0,max:10,st:.1},{k:'ship.udCrash',l:'Underdog × on crashes',min:0,max:10,st:.1},{k:'ship.udLaser',l:'Underdog × on lasers',min:0,max:10,st:.1},
   {k:'ship.respawn',l:'Respawn time',u:'s',min:0,max:10,st:.5},{k:'ship.score',l:'Diamonds dropped when destroyed',min:0,max:30,st:.5},
   {h3:'Laser'},
@@ -2108,7 +2114,7 @@ const TABS=[
   {k:'diamondSpeed',l:'Diamond fly speed',u:'px/s',min:50,max:1500,st:10},{k:'unitRadius',l:'Unit hit radius',u:'px',min:5,max:60,st:1},
   {k:'lightHit',l:'Light ship hit size',u:'× unit radius',min:.3,max:1.5,st:.05,h:'Smaller = weaving light ships dodge more shots.'},
   {k:'rotSpeed',l:'Turret turn speed',u:'°/frame',min:.5,max:45,st:.1},{k:'fluct',l:'Turret aim wobble',u:'°',min:0,max:90,st:1},
-  {k:'crashRange',l:'Crash range from spawn point',u:'px',min:100,max:3000,st:10,h:'Original quirk: ships can only ram within this distance of where they spawned.'}]},
+  {k:'crashRange',l:'Crash range from spawn point',u:'squares',min:2,max:2000,st:.5,h:'Original quirk: ships can only ram within this distance of where they spawned.'}]},
  {id:'pendulum',name:'Reactor & pendulum',bal:1,items:[
   {h3:'Reactor'},
   {k:'reactor.shield',l:'Shield',min:0,max:20000,st:50,h:'Absorbs damage first and recharges after a quiet moment.'},
@@ -2150,7 +2156,7 @@ const TABS=[
   {h3:'Diamond meteors'},
   {k:'meteor.every',l:'A meteor every',u:'s',min:0,max:180,st:1,h:'0 = no meteors.'},
   {k:'meteor.count',l:'Diamonds per meteor',min:1,max:20,st:1},{k:'meteor.life',l:'Crystals last',u:'s',min:3,max:60,st:1}]},
- {id:'turret',name:'Turret',bal:1,table:'turret',cols:LV,rows:[['hp','Health'],['score','Diamonds dropped'],['range','Range'],['dmg','Shot damage'],['ud','Underdog × on damage'],['shotSpeed','Shot speed'],['waitMin','Shortest wait between shots (s)'],['waitMax','Longest wait between shots (s)'],['len','Cannon length']]},
+ {id:'turret',name:'Turret',bal:1,table:'turret',cols:LV,rows:[['hp','Health'],['score','Diamonds dropped'],['range','Range (squares)'],['dmg','Shot damage'],['ud','Underdog × on damage'],['shotSpeed','Shot speed'],['waitMin','Shortest wait between shots (s)'],['waitMax','Longest wait between shots (s)'],['len','Cannon length']]},
   {id:'light',name:'Light factory',bal:1,table:'light',cols:LV,rows:UNITROWS.concat([['spread','Machine-gun spread (°)'],['slMin','Slalom width, min (squares)'],['slMax','Slalom width, max (squares)']])},
  {id:'heavy',name:'Heavy factory',bal:1,table:'heavy',cols:LV,rows:UNITROWS.concat([['len','Cannon length']])},
  {id:'ai',name:'Computer',bal:1,table:'ai',cols:['EASY','NORMAL','HARD'],note:'Changes apply to the next game.',rows:[['deployDelay','Waits this long after you deploy (s)'],['replan','Thinks every (s)'],['err','Aim error (px)'],['move','Stick strength (0–1)'],

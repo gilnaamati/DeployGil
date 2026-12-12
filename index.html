@@ -166,9 +166,9 @@ const C={
   turret:[{score:3,hp:2500,waitMin:.325,waitMax:.375,range:200,shotSpeed:600,len:35,dmg:52.5,gfx:6,ud:1},
           {score:5,hp:1750,waitMin:.377,waitMax:.435,range:200,shotSpeed:600,len:46,dmg:84,gfx:7,ud:1},
           {score:7,hp:2000,waitMin:1.17,waitMax:1.35,range:225,shotSpeed:400,len:54,dmg:490,gfx:8,ud:1}],
-  light:[{score:3,hp:1000,waitMin:1.235,waitMax:1.425,range:300,shotSpeed:500,dmg:140,gfx:2,uScore:1,uSpeed:350,crash:400,uHp:10,udShot:1,udCrash:1},
-         {score:5,hp:1250,waitMin:1.04,waitMax:1.2,range:300,shotSpeed:550,dmg:210,gfx:3,uScore:2,uSpeed:250,crash:600,uHp:20,udShot:1,udCrash:1},
-         {score:7,hp:1500,waitMin:.715,waitMax:.825,range:300,shotSpeed:500,dmg:280,gfx:4,uScore:4,uSpeed:300,crash:800,uHp:30,udShot:1,udCrash:1}],
+  light:[{score:3,hp:1000,waitMin:1.235,waitMax:1.425,range:300,shotSpeed:500,dmg:140,gfx:2,uScore:1,uSpeed:350,crash:400,uHp:10,udShot:1,udCrash:1,spread:8},
+         {score:5,hp:1250,waitMin:1.04,waitMax:1.2,range:300,shotSpeed:550,dmg:210,gfx:3,uScore:2,uSpeed:250,crash:600,uHp:20,udShot:1,udCrash:1,spread:7},
+         {score:7,hp:1500,waitMin:.715,waitMax:.825,range:300,shotSpeed:500,dmg:280,gfx:4,uScore:4,uSpeed:300,crash:800,uHp:30,udShot:1,udCrash:1,spread:6}],
   heavy:[{score:3,hp:1000,waitMin:.39,waitMax:.45,range:170,shotSpeed:500,dmg:105,len:20,uScore:2,uSpeed:75,crash:400,uHp:400,gfx:6,udShot:1,udCrash:1},
          {score:5,hp:1250,waitMin:.65,waitMax:.75,range:220,shotSpeed:600,dmg:140,len:23,uScore:4,uSpeed:50,crash:500,uHp:700,gfx:7,udShot:1,udCrash:1},
          {score:7,hp:1500,waitMin:.65,waitMax:.75,range:300,shotSpeed:400,dmg:210,len:26,uScore:6,uSpeed:30,crash:400,uHp:1000,gfx:8,udShot:1,udCrash:1}],
@@ -194,7 +194,8 @@ const C={
   bpFade:10,      // blueprints cut off from your buildings fade out over this many seconds (still usable meanwhile)
   meteor:{every:0,spread:15,count:6,life:20,first:35},   // diamond meteors (every 0 = off)
   coreZone:1,     // how deep into the board a reactor may be placed (share of rows from your own edge)
-  lightBase:.5,   // share of light-ship flights aimed at enemy buildings instead of ships/units
+  lightBase:.5,
+  lightRetarget:5,   // light ships pick a new flight path every this many seconds (scaled by pace)   // share of light-ship flights aimed at enemy buildings instead of ships/units
   // ----- new: grid, movement, touch controls, sound, computer -----
   grid:{cols:16,rows:10,hud:40},
   move:{speed:300,accel:3000,decel:4500,turn:9000,instant:false,snap:false,snapGain:16,snapLead:.07},
@@ -225,7 +226,7 @@ try{const sv=JSON.parse(localStorage.getItem('deploy-params')||'{}');mergeP(C,sv
 let saveT=0;function saveParams(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('deploy-params',JSON.stringify(C))}catch(e){}},250)}
 // ===== Parameter sets: gameplay balance lives in named sets; controls, layout and volume stay global =====
 const BAL_KEYS=['ship','turret','light','heavy','reactor','unitRadius','rotSpeed','fluct','deployTimeout','initialScore','maxDiamonds','diamondSpeed',
-  'lightInterval','heavyInterval','cost','buildTime','crashRange','pace','ai','hits','lightBase','coreTurret','coreCrash','coreShip','coreZone','meteor','meltdown','overload','power','underdog','bpFade','eco'];
+  'lightInterval','heavyInterval','cost','buildTime','crashRange','pace','ai','hits','lightBase','lightRetarget','coreTurret','coreCrash','coreShip','coreZone','meteor','meltdown','overload','power','underdog','bpFade','eco'];
 const clone=o=>JSON.parse(JSON.stringify(o));
 function balOf(src){const o={};for(const k of BAL_KEYS)o[k]=clone(src[k]);return o}
 function withBal(over){const b=balOf(DEF);if(over)mergeP(b,over);return b}   // fills any missing keys from the spec defaults
@@ -252,7 +253,12 @@ const BAL_TUNED=withBal({
   heavy:[{hp:750,uHp:750,dmg:80,range:175},{hp:975,uHp:950,dmg:115,range:210},{hp:1240,uHp:1200,dmg:150,range:235}],
   coreZone:.5,coreTurret:.5,ai:{EASY:{buildGap:12,fireP:.3}},
   meteor:{every:35,spread:12,count:6,life:20,first:35}});   // v2: answers to the turret rush (reactor in your own half, turrets only half-hurt reactors)
-const TUNED_V=16;
+const TUNED_V=17;
+// light ships fire like machine guns: aimed, fast, slightly spread, short range. Per level: half the range and half the
+// damage per second of the heavy ship of the same level (never less than 15% above the level below).
+function mgun(v){const WT=[.1,.09,.08];let prev=0;
+  v.light.forEach((l,i)=>{const h=v.heavy[i],hd=h.dmg/((h.waitMin+h.waitMax)/2),dps=Math.max(.5*hd,prev*1.15);prev=dps;
+    Object.assign(l,{waitMin:+(WT[i]*.9).toFixed(3),waitMax:+(WT[i]*1.1).toFixed(3),dmg:+(dps*WT[i]).toFixed(1),range:Math.round(.5*h.range),shotSpeed:700,spread:[8,7,6][i]})});return v}
 // Pendulum: a slower game (ships at half speed, half the fire rate, double the damage), power drain on production,
 // a shielded reactor with a gambling core, a meltdown at 5:00, and the underdog damage lever.
 const BAL_PEND=withBal(clone(BAL_TUNED));mergeP(BAL_PEND,{
@@ -268,6 +274,7 @@ const BAL_PEND=withBal(clone(BAL_TUNED));mergeP(BAL_PEND,{
   ai:{EASY:{replan:1.1,err:60,move:.4,deployDelay:4,buildGap:9,laser:0,dodge:0,align:24,smart:0,fireP:.2,react:.4},
       NORMAL:{replan:.45,err:16,move:.8,deployDelay:2,buildGap:0,laser:1,dodge:.5,align:18,smart:1,fireP:.85,react:.75},
       HARD:{replan:.3,err:0,move:1,deployDelay:2,buildGap:0,laser:2,dodge:1.3,align:18,smart:2,fireP:1,react:1}}});
+mgun(BAL_SPEC);mgun(BAL_TUNED);mgun(BAL_PEND);
 const BASES={tuned:BAL_TUNED,spec:BAL_SPEC,orig:BAL_ORIG,pend:BAL_PEND};
 function defaultSets(){return{active:'p1',tv:TUNED_V,sets:[
   {id:'orig',name:'Original values',locked:true,base:'orig'},
@@ -284,7 +291,9 @@ if((SETS.tv||1)<TUNED_V){for(const x of SETS.sets)if(x.base==='tuned'&&!x.edited
   for(const x of SETS.sets)if(x.base==='pend'&&!x.edited)x.v=clone(BAL_PEND);
   if((SETS.tv||1)<7){SETS.sets=SETS.sets.filter(x=>x.base!=='seesaw');
     if(!SETS.sets.some(x=>x.base==='pend')){const i=SETS.sets.findIndex(x=>x.id==='c1');SETS.sets.splice(i<0?1:i+1,0,{id:'p1',name:'Pendulum (experiment)',base:'pend',v:clone(BAL_PEND)})}
-    SETS.active='p1'}SETS.tv=TUNED_V;try{localStorage.setItem('deploy-sets',JSON.stringify(SETS))}catch(e){}}
+    SETS.active='p1'}
+  if((SETS.tv||1)<17)for(const x of SETS.sets)if(!x.locked)mgun(x.v);
+  SETS.tv=TUNED_V;try{localStorage.setItem('deploy-sets',JSON.stringify(SETS))}catch(e){}}
 const curSet=()=>SETS.sets.find(x=>x.id===SETS.active)||SETS.sets[0];
 const setVals=x=>x.locked?BASES[x.base]||BAL_ORIG:x.v;
 function applySet(){const x=curSet();SETS.active=x.id;deepPut(C,setVals(x))}
@@ -673,8 +682,10 @@ function spawnUnit(b){
 function unitShoot(u){
   const L=u.L;
   if(u.kind==='L'){
-    const a=rnd()*360;addShot({p:u.p,x:u.x,y:u.y,a,speed:L.shotSpeed,range:L.range,dmg:L.dmg,gfx:L.gfx,src:'L',ud:L.udShot});u.recoil=A.T;
-    sfx('LightShipShootL'+u.level,.35);
+    // machine gun: aimed straight at the target with a slight spread
+    const q=tPos(u.target),sp=L.spread||0,a=deg(Math.atan2(q.y-u.y,q.x-u.x))+(rnd()-.5)*sp;
+    addShot({p:u.p,x:u.x,y:u.y,a,speed:L.shotSpeed,range:L.range,dmg:L.dmg,gfx:L.gfx,src:'L',ud:L.udShot});u.recoil=A.T;
+    if(A.T-(u.sfxT||-9)>=.18){u.sfxT=A.T;sfx('LightShipShootL'+u.level,.25)}
   }else{
     u.trot=norm(u.trot+rnd()*C.fluct-C.fluct/2);const a=u.trot-90;
     addShot({p:u.p,x:u.x+u.len*Math.cos(rad(a)),y:u.y+u.len*Math.sin(rad(a)),a,speed:L.shotSpeed,range:L.range,dmg:L.dmg,gfx:L.gfx,src:'H',ud:L.udShot});u.recoil=A.T;
@@ -684,7 +695,7 @@ function unitShoot(u){
 function updateUnit(u){
   u.radius=C.unitRadius*(u.kind==='L'?C.look.light*SQ/36:C.look.heavy*SQ/44);
   if(u.kind==='L'){
-    if(!u.courseSet||A.T-u.lastTarget>5/pace()){
+    if(!u.courseSet||A.T-u.lastTarget>C.lightRetarget/pace()){
       u.courseSet=true;u.lastTarget=A.T;
       // like the original help text says, the flies head for the enemy base half the time (the Flash code only chased ships and units)
       const blds=[];if(rnd()<C.lightBase)for(const row of A.grid)for(const bb of row)if(bb&&bb.p!==u.p&&hittableB(bb))blds.push({x:bb.x+SQ/2,y:bb.y+SQ/2});
@@ -697,6 +708,7 @@ function updateUnit(u){
     }
     u.x=u.cx+Math.cos(rad(u.deg))*u.r;u.y=u.cy+Math.sin(rad(u.deg))*u.r;
     u.deg=(u.deg+u.degSpeed*u.dir*pace())%360;u.rot=u.dir===1?u.deg+180:u.deg;
+    if(A.T>=(u.nextAcq||0)||goneTarget(u.target,u.x,u.y,u.L.range)){u.nextAcq=A.T+.15;u.target=getTarget(u.x,u.y,u.L.range,u.p)}
   }else{
     u.x+=u.vx*DT*pace();u.y+=u.vy*DT*pace();
     if(u.y>H-F||u.y<F){u.remove=true;return}
@@ -709,7 +721,7 @@ function updateUnit(u){
     if(u.target){const q=tPos(u.target);const ta=norm(deg(Math.atan2(q.y-u.y,q.x-u.x))+90);const d=norm(ta-u.trot);
       const rs=C.rotSpeed*pace();u.aimed=Math.abs(d)<=rs;u.trot=u.aimed?ta:norm(u.trot+Math.sign(d)*rs)}
   }
-  if(A.T>=u.nextShot&&(u.kind==='L'||(u.target&&u.aimed))){unitShoot(u);u.nextShot=A.T+waitOf(u.L)}
+  if(A.T>=u.nextShot&&u.target&&(u.kind==='L'||u.aimed)){unitShoot(u);u.nextShot=A.T+waitOf(u.L)}
 }
 function killUnit(u,kamikaze){
   if(u.remove)return;u.remove=true;
@@ -1949,15 +1961,15 @@ const TABS=[
   {k:'ship.laser.0.dur',l:'Duration, laser 1',u:'s',min:.2,max:5,st:.1},{k:'ship.laser.1.dur',l:'Duration, laser 2',u:'s',min:.2,max:5,st:.1},
   {k:'ship.laser.0.w',l:'Width, laser 1',u:'px',min:1,max:30,st:1},{k:'ship.laser.1.w',l:'Width, laser 2',u:'px',min:1,max:30,st:1}]},
  {id:'rules',name:'Rules',bal:1,items:[
-  {k:'pace',l:'Game pace',u:'× original',min:.25,max:2,st:.05,h:'Slows or speeds up production, light & heavy ship movement, fire rates and turret aiming. Shot speed and your mothership are not affected. 1 = original; try 0.7 for a calmer game.'},
+  {k:'pace',l:'Game pace',u:'×',min:.1,max:3,st:.05,h:'Slows or speeds up production, light & heavy ship movement, fire rates and turret aiming. Shot speed and your mothership are not affected. 1 = original; try 0.7 for a calmer game.'},
   {k:'deployTimeout',l:'Time to place your reactor',u:'s',min:5,max:90,st:1},{k:'initialScore',l:'Starting diamonds',min:0,max:200,st:1},
   {k:'maxDiamonds',l:'Diamond cap',min:5,max:200,st:5,h:'The bar shows 8 crystals of 5.'},{k:'cost',l:'Diamonds per build / upgrade',min:0,max:40,st:1},
   {k:'buildTime',l:'Build time',u:'s',min:.1,max:5,st:.1},
   {k:'coreZone',l:'Reactor zone',min:.1,max:1,st:.05,pct:1,h:'How far from your own edge you may place your reactor, as a share of the rows. 100% = anywhere (the original rule).'},
   {k:'coreTurret',l:'Turret damage to reactors',min:0,max:1,st:.05,pct:1,h:'Turrets are defensive: at 40% a reactor takes only 40% of turret damage, so a turret rush needs ships, lasers or ramming to finish the job.'},
-  {k:'lightInterval',l:'Light ships every',u:'s',min:1,max:60,st:.5},{k:'heavyInterval',l:'Heavy ships every',u:'s',min:1,max:60,st:.5},
+  {k:'lightInterval',l:'Light ships every',u:'s',min:1,max:60,st:.1},{k:'heavyInterval',l:'Heavy ships every',u:'s',min:1,max:60,st:.1},
   {k:'diamondSpeed',l:'Diamond fly speed',u:'px/s',min:50,max:1500,st:10},{k:'unitRadius',l:'Unit hit radius',u:'px',min:5,max:60,st:1},
-  {k:'rotSpeed',l:'Turret turn speed',u:'°/frame',min:1,max:45,st:1},{k:'fluct',l:'Turret aim wobble',u:'°',min:0,max:90,st:1},
+  {k:'rotSpeed',l:'Turret turn speed',u:'°/frame',min:.5,max:45,st:.1},{k:'fluct',l:'Turret aim wobble',u:'°',min:0,max:90,st:1},
   {k:'crashRange',l:'Crash range from spawn point',u:'px',min:100,max:3000,st:10,h:'Original quirk: ships can only ram within this distance of where they spawned.'}]},
  {id:'pendulum',name:'Reactor & pendulum',bal:1,items:[
   {h3:'Reactor'},
@@ -2001,7 +2013,7 @@ const TABS=[
   {k:'meteor.every',l:'A meteor every',u:'s',min:0,max:180,st:1,h:'0 = no meteors.'},
   {k:'meteor.count',l:'Diamonds per meteor',min:1,max:20,st:1},{k:'meteor.life',l:'Crystals last',u:'s',min:3,max:60,st:1}]},
  {id:'turret',name:'Turret',bal:1,table:'turret',cols:LV,rows:[['hp','Health'],['score','Diamonds dropped'],['range','Range'],['dmg','Shot damage'],['ud','Underdog × on damage'],['shotSpeed','Shot speed'],['waitMin','Shortest wait between shots (s)'],['waitMax','Longest wait between shots (s)'],['len','Cannon length']]},
- {id:'light',name:'Light factory',bal:1,table:'light',cols:LV,rows:UNITROWS},
+ {id:'light',name:'Light factory',bal:1,table:'light',cols:LV,rows:UNITROWS.concat([['spread','Machine-gun spread (°)']])},
  {id:'heavy',name:'Heavy factory',bal:1,table:'heavy',cols:LV,rows:UNITROWS.concat([['len','Cannon length']])},
  {id:'ai',name:'Computer',bal:1,table:'ai',cols:['EASY','NORMAL','HARD'],note:'Changes apply to the next game.',rows:[['deployDelay','Waits this long after you deploy (s)'],['replan','Thinks every (s)'],['err','Aim error (px)'],['move','Stick strength (0–1)'],
    ['buildGap','Pause between builds (s)'],['laser','Laser use (0–2)'],['dodge','Dodging'],['align','Fires when this close in line (px)'],['fireP','Trigger discipline (0–1)'],['react','Threat awareness (0–1)'],['smart','Tactics (0–2)']]},

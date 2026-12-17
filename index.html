@@ -997,8 +997,8 @@ const STRAT_NAMES=Object.keys(STRATS);
 const AIK={learn:true,learnK:6,learnGap:.06,learnSwitches:6,learnBuilds:3,learnShots:5,learnTop:5,loot:1,lootDist:110,lootRisk:2.5,lootMin:1.5,adaptHard:15,adaptNormal:30,hardAdapt:false};
 // Hard adapts: what to switch to against an opponent that leans on [turrets, heavies, lights] (tuned from AI-vs-AI playtests)
 let COUNTERS={turret:'jugular',heavy:'raider',light:'breaker',mixed:'kamikaze',rush:'jugular',jug:'heavy'};
-const HARD_OPENINGS=['fortress','sniper','ghost'];   // strongest openers in 13 Dec 2026 self-play
-const NORMAL_POOL=['balanced','holdout','turtle','rusher','hive','blitz','swarm','vandal','kamikaze'];   // mid-strength styles, so Hard stays harder
+const HARD_OPENINGS=['rusher','sniper','ghost'];   // strongest openers in 18 Dec 2026 self-play (upgrades 2x/3x)
+const NORMAL_POOL=['balanced','holdout','turtle','spammer','hive','blitz','swarm','vandal','kamikaze'];   // mid-strength styles, so Hard stays harder
 function newAI(p,lvl,strat){
   const d=C.ai[lvl];
   const st=strat||(lvl==='EASY'?'balanced':lvl==='NORMAL'?NORMAL_POOL[Math.floor(rnd()*NORMAL_POOL.length)]:HARD_OPENINGS[Math.floor(rnd()*HARD_OPENINGS.length)]);

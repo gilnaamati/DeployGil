@@ -197,6 +197,7 @@ const C={
   coreZone:1,     // how deep into the board a reactor may be placed (share of rows from your own edge)
   lightBase:.5,      // (unused since slalom flight) share of light-ship flights aimed at enemy buildings
   lightRetarget:5,   // (unused since slalom flight) light ships picked a new flight path every this many seconds
+  upExtra:false,     // upgrading costs one extra diamond per level (level 2: +1, level 3: +2)
   lightHit:1,        // light ships' hit radius as a share of the unit hit radius
   // ----- new: grid, movement, touch controls, sound, computer -----
   grid:{cols:16,rows:10,hud:40},
@@ -233,7 +234,7 @@ try{const sv=JSON.parse(localStorage.getItem('deploy-params')||'{}');mergeP(C,sv
 let saveT=0;function saveParams(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('deploy-params',JSON.stringify(C))}catch(e){}},250)}
 // ===== Parameter sets: gameplay balance lives in named sets; controls, layout and volume stay global =====
 const BAL_KEYS=['ship','turret','light','heavy','reactor','unitRadius','rotSpeed','fluct','deployTimeout','initialScore','maxDiamonds','diamondSpeed',
-  'lightInterval','heavyInterval','cost','buildTime','crashRange','pace','ai','hits','lightBase','lightRetarget','lightHit','coreTurret','coreCrash','coreShip','coreZone','meteor','meltdown','overload','power','underdog','bpFade','eco'];
+  'lightInterval','heavyInterval','cost','buildTime','crashRange','pace','ai','hits','lightBase','lightRetarget','lightHit','upExtra','coreTurret','coreCrash','coreShip','coreZone','meteor','meltdown','overload','power','underdog','bpFade','eco'];
 const clone=o=>JSON.parse(JSON.stringify(o));
 function balOf(src){const o={};for(const k of BAL_KEYS)o[k]=clone(src[k]);return o}
 function withBal(over){const b=balOf(DEF);if(over)mergeP(b,over);return b}   // fills any missing keys from the spec defaults
@@ -260,7 +261,7 @@ const BAL_TUNED=withBal({
   heavy:[{hp:750,uHp:750,dmg:80,range:3.5},{hp:975,uHp:950,dmg:115,range:4.2},{hp:1240,uHp:1200,dmg:150,range:4.7}],
   coreZone:.5,coreTurret:.5,ai:{EASY:{buildGap:12,fireP:.3}},
   meteor:{every:35,spread:12,count:6,life:20,first:35}});   // v2: answers to the turret rush (reactor in your own half, turrets only half-hurt reactors)
-const TUNED_V=19;
+const TUNED_V=20;
 // light ships fire like machine guns: aimed, fast, slightly spread, short range. Per level: half the range and half the
 // damage per second of the heavy ship of the same level (never less than 15% above the level below).
 function mgun(v){const WT=[.1,.09,.08];let prev=0;
@@ -285,10 +286,13 @@ mgun(BAL_SPEC);mgun(BAL_TUNED);mgun(BAL_PEND);
 // the default set (Dec 2026): Gil's tuned Pendulum, normalised from pace 0.75 to pace 1 (plays the same), then balanced by self-play
 // (smaller light-ship hit size, light damage/range tweaks, level-3 trims, a shallower reactor zone, less turret damage to reactors)
 const BAL_DEF=withBal({"ship":{"radius":46,"interval":0.4,"dmg":60,"range":0,"shotSpeed":420,"crash":500,"crashCore":600,"udShot":1,"udCrash":1,"udLaser":1,"hp":4000,"respawn":4,"turretLen":16,"score":20,"laser":[{"load":4,"w":5,"dmg":6.8,"dur":1.5},{"load":8,"w":7,"dmg":9.6,"dur":2}]},"turret":[{"score":1.5,"hp":1600,"waitMin":0.44,"waitMax":0.5067,"range":4.0,"shotSpeed":600,"len":35,"dmg":90,"gfx":6,"ud":1},{"score":4,"hp":2800,"waitMin":0.4933,"waitMax":0.5733,"range":4.4,"shotSpeed":600,"len":46,"dmg":170,"gfx":7,"ud":1},{"score":7,"hp":3800,"waitMin":1.3333,"waitMax":1.6,"range":4.8,"shotSpeed":400,"len":54,"dmg":540,"gfx":8,"ud":1}],"light":[{"score":2.5,"hp":750,"waitMin":0.12,"waitMax":0.1467,"range":2.4,"shotSpeed":700,"dmg":15,"gfx":2,"uScore":0.5,"uSpeed":187.5,"crash":830,"uHp":300,"udShot":1,"udCrash":1,"spread":8,"slMin":2,"slMax":3},{"score":5,"hp":975,"waitMin":0.108,"waitMax":0.132,"range":3.0,"shotSpeed":700,"dmg":20,"gfx":3,"uScore":1.2,"uSpeed":225,"crash":1215,"uHp":450,"udShot":1,"udCrash":1,"spread":7,"slMin":3,"slMax":4},{"score":8,"hp":1240,"waitMin":0.096,"waitMax":0.1173,"range":4.0,"shotSpeed":700,"dmg":30,"gfx":4,"uScore":2,"uSpeed":300,"crash":1660,"uHp":600,"udShot":1,"udCrash":1,"spread":6,"slMin":3,"slMax":5}],"heavy":[{"score":2.5,"hp":750,"waitMin":1.04,"waitMax":1.2,"range":2.5,"shotSpeed":500,"dmg":250,"len":20,"uScore":0.8,"uSpeed":28.125,"crash":400,"uHp":750,"gfx":6,"udShot":1,"udCrash":1},{"score":5,"hp":975,"waitMin":1.7333,"waitMax":2,"range":3,"shotSpeed":600,"dmg":325,"len":23,"uScore":2,"uSpeed":18.75,"crash":500,"uHp":950,"gfx":7,"udShot":1,"udCrash":1},{"score":8,"hp":1240,"waitMin":1.7333,"waitMax":2,"range":4,"shotSpeed":400,"dmg":450,"len":26,"uScore":3.5,"uSpeed":11.25,"crash":400,"uHp":1200,"gfx":8,"udShot":1,"udCrash":1}],"reactor":{"shield":1300,"regen":50,"delay":3,"armor":650,"stability":1100,"maxChance":0.75,"grace":0},"unitRadius":25,"rotSpeed":7.5,"fluct":20,"deployTimeout":20,"initialScore":30,"maxDiamonds":40,"diamondSpeed":250,"lightInterval":4,"heavyInterval":11.4667,"cost":5,"buildTime":0.3,"crashRange":1999.98,"pace":1,"ai":{"EASY":{"replan":1.1,"err":60,"move":0.4,"deployDelay":4,"buildGap":9,"laser":0,"dodge":0,"align":24,"smart":0,"fireP":0.2,"react":0.4},"NORMAL":{"replan":0.45,"err":16,"move":0.8,"deployDelay":2,"buildGap":0,"laser":1,"dodge":0.5,"align":18,"smart":1,"fireP":0.85,"react":0.75},"HARD":{"replan":0.3,"err":0,"move":1,"deployDelay":2,"buildGap":0,"laser":2,"dodge":0.5,"align":18,"smart":2,"fireP":1,"react":1}},"hits":{"small":14,"big":30},"lightBase":0.5,"lightRetarget":6.6667,"coreTurret":0.35,"coreCrash":1,"coreShip":1,"coreZone":0.34,"meteor":{"every":0,"spread":12,"count":6,"life":20,"first":35},"meltdown":{"at":300,"rate":20},"overload":{"at":240,"mult":2},"power":{"start":3,"full":25,"cap":1.5,"curve":2.32},"underdog":{"start":3,"full":10,"max":1,"curve":2,"cap":4,"bank":1,"prod":1.6,"respUnder":1.5,"respLeader":7,"charge":1},"bpFade":10,"eco":{"on":true,"n1":2,"m1":4,"n2":5,"m2":2,"n3":7,"m3":1.2,"n4":9,"m4":1},"lightHit":0.85});
-const BASES={def:BAL_DEF,tuned:BAL_TUNED,spec:BAL_SPEC,orig:BAL_ORIG,pend:BAL_PEND};
-function defaultSets(){return{active:'d1',tv:TUNED_V,sets:[
+// the default from 17 Dec 2026: the 13 Dec balance plus upgrades costing one extra diamond per level
+const BAL_DEF2=withBal(Object.assign(clone(BAL_DEF),{upExtra:true}));
+const BASES={def2:BAL_DEF2,def:BAL_DEF,tuned:BAL_TUNED,spec:BAL_SPEC,orig:BAL_ORIG,pend:BAL_PEND};
+function defaultSets(){return{active:'d2',tv:TUNED_V,sets:[
   {id:'orig',name:'Original values',locked:true,base:'orig'},
-  {id:'d1',name:'Default',base:'def',v:clone(BAL_DEF)},
+  {id:'d2',name:'Default (upgrades cost extra)',base:'def2',v:clone(BAL_DEF2)},
+  {id:'d1',name:'Previous default (13 Dec)',base:'def',v:clone(BAL_DEF)},
   {id:'c1',name:'Balanced 3-min',base:'tuned',v:clone(BAL_TUNED)},
   {id:'p1',name:'Pendulum (experiment)',base:'pend',v:clone(BAL_PEND)},
   {id:'c2',name:'Custom 2',base:'spec',v:clone(BAL_SPEC)},
@@ -306,7 +310,11 @@ if((SETS.tv||1)<TUNED_V){for(const x of SETS.sets)if(x.base==='tuned'&&!x.edited
   if((SETS.tv||1)<17)for(const x of SETS.sets)if(!x.locked)mgun(x.v);
   if((SETS.tv||1)<19)for(const x of SETS.sets)if(x.v)rangesToSquares(x.v);
   if((SETS.tv||1)<18&&!SETS.sets.some(x=>x.base==='def')){const i=SETS.sets.findIndex(x=>x.id==='orig');SETS.sets.splice(i+1,0,{id:'d1',name:'Default',base:'def',v:clone(BAL_DEF)});SETS.active='d1'}
+  if((SETS.tv||1)<20&&!SETS.sets.some(x=>x.base==='def2')){const i=SETS.sets.findIndex(x=>x.id==='orig');
+    SETS.sets.splice(i+1,0,{id:'d2',name:'Default (upgrades cost extra)',base:'def2',v:clone(BAL_DEF2)});SETS.active='d2';
+    for(const x of SETS.sets)if(x.base==='def'&&x.name==='Default')x.name='Previous default (13 Dec)'}
   for(const x of SETS.sets)if(x.base==='def'&&!x.edited)x.v=clone(BAL_DEF);
+  for(const x of SETS.sets)if(x.base==='def2'&&!x.edited)x.v=clone(BAL_DEF2);
   SETS.tv=TUNED_V;try{localStorage.setItem('deploy-sets',JSON.stringify(SETS))}catch(e){}}
 const curSet=()=>SETS.sets.find(x=>x.id===SETS.active)||SETS.sets[0];
 const setVals=x=>x.locked?BASES[x.base]||BAL_ORIG:x.v;
@@ -598,11 +606,14 @@ function createBuilding(oR,oC,r,c,type,p,state){
 function spreadBuilding(b){
   for(const [dr,dc] of [[0,1],[1,0],[0,-1],[-1,0]])createBuilding(b.r,b.c,b.r+dr,b.c+dc,b.type,b.p,PRE);
 }
+// what building/upgrading this costs: the base cost, plus (if upExtra) one diamond per level above 1 for upgrades
+function bCost(b){return C.cost+(C.upExtra&&b&&b.deployedOnce&&b.state===READY?b.level:0)}
 function deployBuilding(b,ship){
   if(!(b.level<3&&(b.state===PRE||b.state===READY)))return;
   const p=b.p;
-  if(A.scores[p]<C.cost){if(ship){ship.noCredit=A.T}sfx('NoDiamondsForAction');return}
-  removeDiamonds(p,C.cost);b.fadeT=0;
+  const cost=bCost(b);
+  if(A.scores[p]<cost){if(ship){ship.noCredit=A.T}sfx('NoDiamondsForAction');return}
+  removeDiamonds(p,cost);b.fadeT=0;
   b.state=DEPLOYING;b.buildT=A.T;b.upgrading=b.deployedOnce;
   sfx(b.deployedOnce?'BuildingUpgraded':'BuildingBuilt');
 }
@@ -903,7 +914,7 @@ function updateShip(s){
 function deployableAt(s,needCash){
   const b=bAt(s.x,s.y);
   if(!b||b.p!==s.p||b.type===MAIN||b.removed||!(b.state===PRE||(b.state===READY&&b.level<3)))return null;
-  return needCash&&A.scores[s.p]<C.cost?null:b;
+  return needCash&&A.scores[s.p]<bCost(b)?null:b;
 }
 function fireSpecial(s){
   if(!s.active||s.laser)return;const e=s.energy||0,P=C.port;
@@ -1001,7 +1012,7 @@ function dangerAt(p,x,y,margin){
   return d;
 }
 function aiBuildValid(ai,b){
-  return b&&!b.removed&&b.p===ai.p&&A.grid[b.r][b.c]===b&&A.scores[ai.p]>=C.cost&&A.T-ai.buildSince<7&&
+  return b&&!b.removed&&b.p===ai.p&&A.grid[b.r][b.c]===b&&A.scores[ai.p]>=bCost(b)&&A.T-ai.buildSince<7&&
     (b.state===PRE||(b.state===READY&&b.level<3&&b.type!==MAIN));
 }
 function aiPickBuild(ai){
@@ -2107,7 +2118,7 @@ const TABS=[
  {id:'rules',name:'Rules',bal:1,items:[
   {k:'pace',l:'Game pace',u:'×',min:.1,max:3,st:.05,h:'Slows or speeds up production, light & heavy ship movement, fire rates and turret aiming. Shot speed and your mothership are not affected. 1 = original; try 0.7 for a calmer game.'},
   {k:'deployTimeout',l:'Time to place your reactor',u:'s',min:5,max:90,st:1},{k:'initialScore',l:'Starting diamonds',min:0,max:200,st:1},
-  {k:'maxDiamonds',l:'Diamond cap',min:5,max:200,st:5,h:'The bar shows 8 crystals of 5.'},{k:'cost',l:'Diamonds per build / upgrade',min:0,max:40,st:1},
+  {k:'maxDiamonds',l:'Diamond cap',min:5,max:200,st:5,h:'The bar shows 8 crystals of 5.'},{k:'cost',l:'Diamonds per build / upgrade',min:0,max:40,st:1},{k:'upExtra',l:'Upgrades cost +1 diamond per level',t:'bool',h:'Upgrading to level 2 costs 1 extra, to level 3 costs 2 extra.'},
   {k:'buildTime',l:'Build time',u:'s',min:.1,max:5,st:.1},
   {k:'coreZone',l:'Reactor zone',min:.1,max:1,st:.05,pct:1,h:'How far from your own edge you may place your reactor, as a share of the rows. 100% = anywhere (the original rule).'},
   {k:'coreTurret',l:'Turret damage to reactors',min:0,max:1,st:.05,pct:1,h:'Turrets are defensive: at 40% a reactor takes only 40% of turret damage, so a turret rush needs ships, lasers or ramming to finish the job.'},

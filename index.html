@@ -66,6 +66,15 @@ body.portrait .pad{display:none!important}
 body.portrait #pzone{display:block;position:relative;flex:1 1 0;align-self:stretch;min-height:0;touch-action:none;
   background:radial-gradient(ellipse at 50% 60%,rgba(232,181,74,.08),transparent 70%)}
 #ptop{display:none}
+#pzone2{display:none}
+body.portrait.two #pzone2{display:block;position:relative;flex:1 1 0;align-self:stretch;min-height:0;touch-action:none;transform:rotate(180deg);
+  background:radial-gradient(ellipse at 50% 60%,rgba(56,182,255,.08),transparent 70%)}
+#pHint2{position:absolute;left:0;right:0;top:50%;transform:translateY(-30%);text-align:center;font:700 15px Rajdhani,sans-serif;color:#8e9aa6;padding:0 22%;pointer-events:none;line-height:1.25}
+#pHint2 b{display:block;font:18px "Black Ops One",sans-serif;color:#38b6ff;margin-bottom:4px}
+#joyBase2{position:fixed;display:none;width:34px;height:34px;border-radius:50%;border:2px solid rgba(56,182,255,.7);transform:translate(-50%,-50%);z-index:4;pointer-events:none}
+#joyKnob2{display:none}
+/* while a finger is on the screen, the menu buttons hide and do nothing (start a button press with no finger down) */
+body.fingers #ptop .mbtn{visibility:hidden;pointer-events:none}
 body.portrait.playing #ptop{display:flex;justify-content:space-between;align-self:stretch;flex:0 0 auto;height:var(--ptop,46px);padding:2px 4px;box-sizing:border-box}
 #ptop .mbtn{position:static;width:32%;height:100%;font-size:15px}
 #ptimer{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 22px Rajdhani,sans-serif;color:#fff;line-height:1;pointer-events:none}
@@ -133,6 +142,7 @@ body:not(.touch) .pbtns .pb{font-size:13px;padding:4px 9px;min-height:30px}
     <div class="tbtn" id="bDeploy">DEPLOY</div>
     <div class="tbtn" id="bFire"><div>FIRE<small>hold</small></div></div>
   </div>
+  <div id="pzone2"><div id="pHint2"></div></div>
   <div id="ptop"><button class="mbtn" id="pPause" type="button">PAUSE</button><div id="ptimer"><small id="ptLabel"></small><span id="ptTime"></span></div><button class="mbtn" id="pParams" type="button">PARAMETERS</button></div>
   <div id="wrap"><canvas id="c" width="800" height="596" tabindex="0" aria-label="DEPLOY! game"></canvas></div>
   <div class="pad" id="right">
@@ -145,7 +155,7 @@ body:not(.touch) .pbtns .pb{font-size:13px;padding:4px 9px;min-height:30px}
 </div>
 </div>
 <div id="watchBar"><button type="button" data-sp="1">×1</button><button type="button" data-sp="2">×2</button><button type="button" data-sp="3">×3</button><button type="button" data-sp="5">×5</button><span id="wInfo"></span><button type="button" id="wMenu">MENU</button></div>
-<div id="joyBase"><div id="joyKnob"></div></div>
+<div id="joyBase"><div id="joyKnob"></div></div><div id="joyBase2" class="jb2"><div id="joyKnob2"></div></div>
 <div id="params" hidden role="dialog" aria-label="Parameters">
   <div class="ph"><h2>PARAMETERS</h2><div class="ptabs" id="ptabs" role="tablist"></div><button class="pb main" id="pclose" type="button">CLOSE</button></div>
   <div class="pbody" id="pbody"></div>
@@ -211,10 +221,10 @@ const C={
   opt:{autofire:false,shipRings:true},
   look:{mother:1.1,light:.72,heavy:.88},   // widths in squares (mothership 20% smaller than the original)
   pace:1,
-  _v:5,   // settings version, used to update changed defaults in saved settings
+  _v:6,   // settings version, used to update changed defaults in saved settings
   // trackpad control: the ship copies the thumb's movement, scaled so a small thumb slide moves one square
   track:{pxPerSquare:32,dead:8,hyst:.15,maxSpeed:1500},
-  port:{ctrl:'trackpad',cols:8,hud:30,finger:.2,deployTime:.8,tapDeploy:false,tapMax:.28,tapSlop:12,fireOn:'release',top:46},
+  port:{ctrl:'trackpad',cols:10,hud:30,finger:.2,finger2:.16,deployTime:.8,tapDeploy:false,tapMax:.28,tapSlop:12,fireOn:'release',top:46},
   snd:{master:.5,music:.8,sfx:1,mute:false},
   ai:{EASY:  {replan:1.1,err:48,move:.5, deployDelay:4,  buildGap:9,  laser:0,dodge:0,  align:24,smart:0,fireP:.4,react:.4},
       NORMAL:{replan:.45,err:16,move:.8, deployDelay:2,  buildGap:2.5,laser:1,dodge:.5, align:18,smart:1,fireP:.85,react:.75},
@@ -237,6 +247,7 @@ try{const sv=JSON.parse(localStorage.getItem('deploy-params')||'{}');mergeP(C,sv
   if(!(sv._v>=3)){C.port.deployTime=DEF.port.deployTime;C.move.snap=DEF.move.snap}
   if(!(sv._v>=4)){C.port.deployTime=DEF.port.deployTime}
   if(!(sv._v>=5))rangesToSquares(C);
+  if(!(sv._v>=6)){if(C.port.cols===8)C.port.cols=10;if(C.port.finger2==null)C.port.finger2=DEF.port.finger2}
   C._v=DEF._v}catch(e){}
 let saveT=0;function saveParams(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('deploy-params',JSON.stringify(C))}catch(e){}},250)}
 // ===== Parameter sets: gameplay balance lives in named sets; controls, layout and volume stay global =====
@@ -366,10 +377,12 @@ const wrap=document.getElementById('wrap'),app=document.getElementById('app');
 const isTouch=()=>document.body.classList.contains('touch');
 const isPortraitLayout=()=>document.body.classList.contains('portrait');
 const screenPortrait=()=>innerHeight>innerWidth;
+// share of the screen height for finger zones: one zone, or two (one per player) in a 2-player portrait match
+const fingerShare=()=>document.body.classList.contains('two')?2*C.port.finger2:C.port.finger;
 function availBox(){const cs=getComputedStyle(app);return{aw:app.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),ah:app.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom)}}
 function fit(){
   const {aw,ah}=availBox();let w,h;
-  if(isPortraitLayout()){w=aw;h=w*H/W;const maxH=(ah-C.port.top)*(1-C.port.finger);if(h>maxH){h=maxH;w=h*W/H}}
+  if(isPortraitLayout()){w=aw;h=w*H/W;const maxH=(ah-C.port.top)*(1-fingerShare());if(h>maxH){h=maxH;w=h*W/H}}
   else{const t=isTouch(),side=t?Math.max(150,Math.min(240,aw*.19)):0;
     w=Math.max(160,Math.min(aw-2*side,ah*W/H));h=w*H/W;
     if(t)document.documentElement.style.setProperty('--pw',Math.round((aw-w)/2)+'px')}
@@ -383,7 +396,7 @@ function applyGrid(){
   document.body.classList.toggle('portrait',por);
   if(!PLAYING){
     if(por){COLS=Math.round(C.port.cols);F=Math.round(C.port.hud);
-      const {aw,ah}=availBox(),sc=aw/(COLS*SQ);ROWS=Math.max(5,Math.min(40,Math.floor(((ah-C.port.top)*(1-C.port.finger)/sc-2*F)/SQ)));
+      const {aw,ah}=availBox(),sc=aw/(COLS*SQ);ROWS=Math.max(7,Math.min(40,Math.floor(((ah-C.port.top)*(1-fingerShare())/sc-2*F)/SQ)));
       document.documentElement.style.setProperty('--ptop',C.port.top+'px')}
     else{COLS=Math.round(C.grid.cols);ROWS=Math.round(C.grid.rows);F=Math.round(C.grid.hud)}
   }
@@ -456,13 +469,18 @@ cv.addEventListener('pointerdown',e=>{audioInit();cv.focus();mouse=toStage(e);
   onClick(mouse.x,mouse.y)});
 // ----- Touch controls: joystick on the right, FIRE + DEPLOY on the left -----
 const TOUCH={jx:0,jy:0,fire:false,deploy:false,joyId:null,ptap:false,prel:false,plaser:false,tdx:0,tdy:0,tLast:0};
+const TOUCH0={jx:0,jy:0,fire:false,deploy:false,joyId:null,ptap:false,prel:false,plaser:false,tdx:0,tdy:0,tLast:0};   // top player (2 players, one phone)
+const TOUCHES=[TOUCH0,TOUCH];
+let FINGERS=0;   // touches in the finger zones right now (menu buttons hide while any are down)
+const setFingers=d=>{FINGERS=Math.max(0,FINGERS+d);document.body.classList.toggle('fingers',FINGERS>0)};
 window.addEventListener('touchstart',()=>{if(!isTouch()){document.body.classList.add('touch');onResize()}},{passive:true});
 document.addEventListener('touchmove',e=>{if(G.paramsOpen)return;if(e.target.closest&&!e.target.closest('#rotate,#params'))e.preventDefault()},{passive:false});
 // Joystick: movement comes from how far the thumb has moved from where it first landed (not from a fixed centre).
 // dynamic = base appears under the thumb and is dragged along when the thumb goes past full range (instant reversals)
 // floating = base appears under the thumb and stays; fixed = base always at the MOVE circle
 const rightPad=document.getElementById('right'),joyHome=document.getElementById('joyHome'),joyBase=document.getElementById('joyBase'),joyKnob=document.getElementById('joyKnob');
-const J={ox:0,oy:0,sx:0,sy:0,t0:0,moved:false,lx:0,ly:0};
+const J={ox:0,oy:0,sx:0,sy:0,t0:0,moved:false,lx:0,ly:0},J0={ox:0,oy:0,sx:0,sy:0,t0:0,moved:false,lx:0,ly:0},JS=[J0,J];
+const joyBase2=document.getElementById('joyBase2');
 const trackActive=()=>isTouch()&&(G.portrait?C.port.ctrl==='trackpad':C.joy.mode==='trackpad');
 function joyVec(dx,dy){
   const P=C.joy,d=Math.hypot(dx,dy);
@@ -473,25 +491,31 @@ function joyVec(dx,dy){
   let x=Math.cos(a)*m,y=Math.sin(a)*m;if(Math.abs(x)<1e-3)x=0;if(Math.abs(y)<1e-3)y=0;return[x,y];
 }
 function joyShow(){const R=C.joy.range,sz=2*R+52;joyBase.style.width=joyBase.style.height=sz+'px';joyBase.style.left=J.ox+'px';joyBase.style.top=J.oy+'px';joyBase.style.display='block'}
-function joyStart(e){
-  if(TOUCH.joyId!==null)return;audioInit();TOUCH.joyId=e.pointerId;J.sx=J.lx=e.clientX;J.sy=J.ly=e.clientY;J.t0=TOUCH.tLast=performance.now();J.moved=false;J.broke=false;
+function joyStart(e,pi=1){
+  const TOUCH=TOUCHES[pi],J=JS[pi];
+  if(TOUCH.joyId!==null)return;audioInit();TOUCH.joyId=e.pointerId;setFingers(1);J.sx=J.lx=e.clientX;J.sy=J.ly=e.clientY;J.t0=TOUCH.tLast=performance.now();J.moved=false;J.broke=false;
+  if(pi===0){J.ox=e.clientX;J.oy=e.clientY;joyBase2.style.left=J.ox+'px';joyBase2.style.top=J.oy+'px';joyBase2.style.display='block';return}   // top player: trackpad only
   if(trackActive()){J.ox=e.clientX;J.oy=e.clientY;joyBase.style.width=joyBase.style.height='34px';joyBase.style.left=J.ox+'px';joyBase.style.top=J.oy+'px';joyBase.style.display='block';joyKnob.style.display='none';return}
   joyKnob.style.display='';
   if(C.joy.mode==='fixed'){const r=joyHome.getBoundingClientRect();J.ox=r.left+r.width/2;J.oy=r.top+r.height/2}else{J.ox=e.clientX;J.oy=e.clientY}
   joyShow();joyUpdate(e.clientX,e.clientY);
 }
-function joyUpdate(px,py){
+function joyUpdate(px,py,pi=1){
+  const TOUCH=TOUCHES[pi],J=JS[pi],jb=pi===0?joyBase2:joyBase;
   if(Math.hypot(px-J.sx,py-J.sy)>C.port.tapSlop)J.moved=true;
-  if(trackActive()){
+  if(trackActive()||pi===0){
     if(!J.broke){if(Math.hypot(px-J.sx,py-J.sy)<C.track.dead)return;J.broke=true;J.lx=px;J.ly=py;return}
     const k=SQ/Math.max(1,C.track.pxPerSquare);TOUCH.tdx+=(px-J.lx)*k;TOUCH.tdy+=(py-J.ly)*k;J.lx=px;J.ly=py;
-    TOUCH.tLast=performance.now();joyBase.style.left=px+'px';joyBase.style.top=py+'px';TOUCH.jx=TOUCH.jy=0;return}
+    TOUCH.tLast=performance.now();jb.style.left=px+'px';jb.style.top=py+'px';TOUCH.jx=TOUCH.jy=0;return}
   const R=C.joy.range;let dx=px-J.ox,dy=py-J.oy;const d=Math.hypot(dx,dy);
   if(d>R){if(C.joy.mode==='dynamic'){J.ox=px-dx/d*R;J.oy=py-dy/d*R;joyBase.style.left=J.ox+'px';joyBase.style.top=J.oy+'px'}dx*=R/d;dy*=R/d}
   joyKnob.style.transform=`translate(${dx}px,${dy}px)`;
   const v=joyVec(dx,dy);TOUCH.jx=v[0];TOUCH.jy=v[1];
 }
-function joyEnd(e){if(e.pointerId!==TOUCH.joyId)return;TOUCH.joyId=null;
+function joyEnd(e){const pi=e.pointerId===TOUCHES[1].joyId?1:e.pointerId===TOUCHES[0].joyId?0:-1;if(pi<0)return;
+  const TOUCH=TOUCHES[pi],J=JS[pi];TOUCH.joyId=null;setFingers(-1);
+  if(pi===0){if(!J.moved&&performance.now()-J.t0<C.port.tapMax*1000&&G.mode==='play'&&!G.paused)TOUCH.ptap=true;
+    if(G.mode==='play'&&!G.paused&&C.port.fireOn==='release')TOUCH.prel=true;joyBase2.style.display='none';return}
   // a tap = a short touch that barely moved (portrait: the one-finger action)
   if(!J.moved&&performance.now()-J.t0<C.port.tapMax*1000&&G.portrait&&G.mode==='play'&&!G.paused)TOUCH.ptap=true;
   if(G.portrait&&G.mode==='play'&&!G.paused&&C.port.fireOn==='release')TOUCH.prel=true;   // lifting the finger fires a charged laser
@@ -500,9 +524,10 @@ rightPad.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return
 const pzone=document.getElementById('pzone'),pHint=document.getElementById('pHint'),pLaser=document.getElementById('pLaser'),rotEl=document.getElementById('rotate');
 pzone.addEventListener('pointerdown',e=>{if(e.target.closest('button,#pLaser'))return;if(G.mode==='play'&&!G.paused&&!G.overlay)joyStart(e)});
 pLaser.addEventListener('pointerdown',e=>{audioInit();e.preventDefault();TOUCH.plaser=true;pLaser.classList.add('on');setTimeout(()=>pLaser.classList.remove('on'),120)});
-document.getElementById('pPause').addEventListener('click',()=>{audioInit();if(G.mode==='play')G.paused?resumeGame():pauseGame()});
-document.getElementById('pParams').addEventListener('click',()=>{audioInit();openParams()});
-window.addEventListener('pointermove',e=>{if(e.pointerId===TOUCH.joyId)joyUpdate(e.clientX,e.clientY)});
+document.getElementById('pPause').addEventListener('click',()=>{if(FINGERS>0)return;audioInit();if(G.mode==='play')G.paused?resumeGame():pauseGame()});
+document.getElementById('pParams').addEventListener('click',()=>{if(FINGERS>0)return;audioInit();openParams()});
+window.addEventListener('pointermove',e=>{if(e.pointerId===TOUCH.joyId)joyUpdate(e.clientX,e.clientY,1);else if(e.pointerId===TOUCH0.joyId)joyUpdate(e.clientX,e.clientY,0)});
+document.getElementById('pzone2').addEventListener('pointerdown',e=>{if(G.mode==='play'&&!G.paused&&!G.overlay)joyStart(e,0)});
 for(const ev of ['pointerup','pointercancel'])window.addEventListener(ev,joyEnd);
 function holdButton(el,key){
   let id=null;
@@ -576,11 +601,11 @@ function startFromMenu(){
   sfx('MenuClick');sfx('MenuOpen');G.mode='opening';G.curtainAnim={from:0,to:1,t:0};
 }
 function pauseGame(){if(G.mode!=='play'||G.paused)return;G.paused=true}
-function resumeGame(){if(isTouch()&&!screenPortrait())return;G.paused=false;held.clear();TOUCH.fireTap=TOUCH.deployTap=TOUCH.ptap=TOUCH.prel=TOUCH.plaser=false}
+function resumeGame(){if(isTouch()&&!screenPortrait())return;G.paused=false;held.clear();for(const t of TOUCHES)t.fireTap=t.deployTap=t.ptap=t.prel=t.plaser=false}
 function startGame(){
   stopMusic();
-  G.portrait=isTouch();PORTRAIT_GAME=G.portrait;PLAYING=false;applyGrid();PLAYING=true;
-  if(G.portrait)G.vsCPU=true;document.body.classList.add('playing');document.body.classList.toggle('tapdeploy',!!C.port.tapDeploy);
+  G.portrait=isTouch();PORTRAIT_GAME=G.portrait;
+  G.two=G.portrait&&!G.vsCPU&&!G.watch;document.body.classList.toggle('two',G.two);PLAYING=false;applyGrid();PLAYING=true;document.body.classList.add('playing');document.body.classList.toggle('tapdeploy',!!C.port.tapDeploy);
   G.A=newArena();A=G.A;G.mode='play';G.paused=false;G.curtain=1;
   if(G.watch){G.ai=newAI(0,G.diff);G.ais=[G.ai,newAI(1,G.diff)];G.lastVsCPU=true;document.body.classList.add('watching');setSpeed(G.speed||1)}
   else{G.ai=G.vsCPU?newAI(0,G.diff):null;if(G.ai){G.ai.wait=true;if(G.diff!=='EASY'&&AIK.learn)aiLearnInit(G.ai)}G.ais=[G.ai,null];G.lastVsCPU=G.vsCPU}
@@ -854,7 +879,7 @@ const zoneRows=()=>Math.max(1,Math.min(ROWS,Math.ceil(ROWS*C.coreZone-1e-6)));
 const inZone=(p,r)=>(p===0?r:ROWS-1-r)<zoneRows();
 // the reactor may not sit on the outer squares of its zone: not on the zone's front row, not in the two side columns
 const coreRows=()=>Math.max(1,zoneRows()-1);
-const coreOK=(p,r,c)=>(p===0?r:ROWS-1-r)<coreRows()&&c>=1&&c<=COLS-2;
+const coreOK=(p,r,c)=>{const d=p===0?r:ROWS-1-r;return d>=(coreRows()>=2?1:0)&&d<coreRows()&&c>=1&&c<=COLS-2};   // not the back row, the zone's front row or the side columns
 function deployFirst(s){
   const k=cellAt(s.x,s.y);if(!k||A.grid[k.r][k.c])return;
   const p=s.p;
@@ -880,7 +905,8 @@ function humanCtl(p){
   let x=0,y=0,fire=false,deploy=false;
   for(const k of sets){if(held.has(k.up))y=-1;if(held.has(k.down))y=1;if(held.has(k.left))x=-1;if(held.has(k.right))x=1;
     fire=fire||held.has(k.fire)||pressed.includes(k.fire);deploy=deploy||held.has(k.deploy)||pressed.includes(k.deploy)}
-  if(p===1){if(TOUCH.jx||TOUCH.jy){x=TOUCH.jx;y=TOUCH.jy}fire=fire||TOUCH.fire||TOUCH.fireTap;deploy=deploy||TOUCH.deploy||TOUCH.deployTap;
+  const TOUCH=TOUCHES[p];
+  if(p===1||G.two){if(TOUCH.jx||TOUCH.jy){x=TOUCH.jx;y=TOUCH.jy}fire=fire||TOUCH.fire||TOUCH.fireTap;deploy=deploy||TOUCH.deploy||TOUCH.deployTap;
     if(C.opt.autofire)fire=!fire}
   return{x,y,fire,deploy};
 }
@@ -910,7 +936,7 @@ function moveShip(s,c){
 // Trackpad: the ship is a shadow of the thumb. Thumb deltas (scaled) move a target; the ship follows it at up to
 // maxSpeed. Partial moves accumulate, and with snapping on the ship settles on the nearest square whenever the thumb stops.
 function trackShip(s){
-  const T=C.track,M=C.move;
+  const T=C.track,M=C.move,TOUCH=TOUCHES[s.p];
   if(s.tx==null){s.tx=s.x;s.ty=s.y;s.cc=Math.round((s.x-SQ/2)/SQ);s.cr=Math.round((s.y-F-SQ/2)/SQ)}
   s.tx+=TOUCH.tdx;s.ty+=TOUCH.tdy;TOUCH.tdx=TOUCH.tdy=0;
   s.tx=Math.max(SQ/2,Math.min(W-SQ/2,s.tx));s.ty=Math.max(F+SQ/2,Math.min(H-F-SQ/2,s.ty));
@@ -932,7 +958,8 @@ function updateShip(s){
   if(s.dead){s.prevFire=false;return}
   s.radius=C.ship.radius*C.look.mother*SQ/68;
   const c=ctl(s.p),human=!(G.ais&&G.ais[s.p]);
-  if(human&&s.p===1&&trackActive()&&!c.x&&!c.y)trackShip(s);else{s.tx=null;if(human&&s.p===1)TOUCH.tdx=TOUCH.tdy=0;moveShip(s,c)}
+  const tp=human&&(s.p===1||G.two);
+  if(tp&&(trackActive()||s.p===0)&&!c.x&&!c.y)trackShip(s);else{s.tx=null;if(tp)TOUCHES[s.p].tdx=TOUCHES[s.p].tdy=0;moveShip(s,c)}
   if(G.portrait){portraitShip(s,c,human);return}
   if(c.fire)shipShoot(s);else if(s.prevFire&&s.active)startCharging(s);   // releasing fire starts the laser charge
   s.prevFire=c.fire;
@@ -956,7 +983,7 @@ function fireSpecial(s){
   startLaser(s,e>=C.hits.big);s.energy=0;
 }
 function portraitShip(s,c,human){
-  const P=C.port;s.charging=false;
+  const P=C.port,TOUCH=TOUCHES[s.p];s.charging=false;
   if(s.laser&&A.T>=s.laser.until)s.laser=null;
   s.hl=bAt(s.x,s.y);if(s.hl&&s.hl.p!==s.p)s.hl=null;
   if(!human){                                              // the computer plays by the same one-finger rules
@@ -978,7 +1005,8 @@ function portraitShip(s,c,human){
   }else s.dcell=null;
 }
 function drawDeployCircle(T){
-  if(!G.portrait||C.port.tapDeploy)return;const s=A.ships[1];if(!s||!s.dcell||s.dead)return;
+  if(!G.portrait||C.port.tapDeploy)return;for(const s of A.ships)if(s&&s.dcell&&!s.dead)drawDeployCircleOf(s,T)}
+function drawDeployCircleOf(s,T){
   const b=s.dcell,k=Math.min(1,(A.T-s.dT)/Math.max(.05,C.port.deployTime)),cx=b.x+SQ/2,cy=b.y+SQ/2,r=SQ*.42;
   ctx.save();
   ctx.fillStyle=`rgba(255,255,255,${.28*k})`;ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fill();
@@ -1969,9 +1997,10 @@ function drawCountdown(T){
     if(A.mainB[p]||(G.ais&&G.ais[p]))continue;
     const ly=p===0?F+z*SQ:F+(ROWS-z)*SQ,t=TEAM[p],a=A.ships[p],bad=a&&a.zoneT&&A.T-a.zoneT<.6;
     ctx.fillStyle=bad?'rgba(255,40,40,.16)':'rgba(0,0,0,.32)';
-    if(p===0){ctx.fillRect(0,ly,W,H-F-ly);ctx.fillRect(0,F,SQ,ly-F);ctx.fillRect(W-SQ,F,SQ,ly-F)}
-    else{ctx.fillRect(0,F,W,ly-F);ctx.fillRect(0,ly,SQ,H-F-ly);ctx.fillRect(W-SQ,ly,SQ,H-F-ly)}
-    const y0=p===0?F:ly,y1=p===0?ly:H-F;
+    const bk=z>=2?SQ:0;   // the back row is off limits too
+    if(p===0){ctx.fillRect(0,ly,W,H-F-ly);ctx.fillRect(0,F+bk,SQ,ly-F-bk);ctx.fillRect(W-SQ,F+bk,SQ,ly-F-bk);ctx.fillRect(0,F,W,bk)}
+    else{ctx.fillRect(0,F,W,ly-F);ctx.fillRect(0,ly,SQ,H-F-ly-bk);ctx.fillRect(W-SQ,ly,SQ,H-F-ly-bk);ctx.fillRect(0,H-F-bk,W,bk)}
+    const y0=p===0?F+bk:ly,y1=p===0?ly:H-F-bk;
     ctx.save();ctx.strokeStyle=t.c;ctx.lineWidth=2;ctx.setLineDash([10,7]);ctx.lineDashOffset=-T*30;ctx.strokeRect(SQ+1,y0+1,W-2*SQ-2,y1-y0-2);ctx.restore();
     ctx.fillStyle=t.c;ctx.font='700 13px Rajdhani,sans-serif';ctx.textAlign='left';ctx.fillText('REACTOR ZONE',SQ+6,ly+(p===0?-6:15));
   }
@@ -1982,7 +2011,7 @@ function drawCountdown(T){
   ctx.font='54px "Black Ops One",sans-serif';ctx.fillStyle=n<=5&&Math.sin(T*12)>0?'#ff5040':'#fff';ctx.fillText(String(n),0,34);
   ctx.font='600 13px Rajdhani,sans-serif';ctx.fillStyle='#9ab';
   const st=G.lastVsCPU?[A.mainB[0]?'CPU ready':'CPU waits for you',A.mainB[1]?'YOU ready':'YOU: fly into your zone, '+(G.portrait?'tap the screen':isTouch()?'tap DEPLOY':'press 1 or L')]
-    :[0,1].map(p=>A.mainB[p]?TEAM[p].n+' ready':TEAM[p].n+': '+(isTouch()&&p===1?'tap DEPLOY':'press '+(p?'L':'1')));ctx.fillText(st.join('   ·   '),0,52);
+    :[0,1].map(p=>A.mainB[p]?TEAM[p].n+' ready':TEAM[p].n+': '+(G.two?'tap your side':isTouch()&&p===1?'tap DEPLOY':'press '+(p?'L':'1')));ctx.fillText(st.join('   ·   '),0,52);
   ctx.restore();
 }
 function drawArena(T){
@@ -2079,15 +2108,18 @@ function drawReactorButton(T,scale){
   ctx.restore();
 }
 function drawMenuUIP(){
-  const cx=UIW/2,y0=UIH*.43+92;G.vsCPU=true;
-  ['EASY','NORMAL','HARD'].forEach((d,i)=>button('d'+i,12+i*142,y0,134,64,d,()=>{G.diff=d;saveSet()},G.diff===d));
-  button('help',12,y0+74,204,58,'HELP',()=>showPages(['help1','help2','help3']));
-  button('credits',224,y0+74,204,58,'CREDITS',()=>showPages(['credits']));
-  button('params',12,y0+140,204,58,'PARAMETERS',()=>openParams());
-  button('vol',224,y0+140,204,58,'VOLUME',()=>openParams('sound'));
-  button('watch',12,y0+206,416,58,'WATCH CPU vs CPU',startWatch);
+  const cx=UIW/2,y0=UIH*.43+92;
+  button('m1',12,y0,204,52,'VS COMPUTER',()=>{G.vsCPU=true;saveSet()},G.vsCPU);
+  button('m2',224,y0,204,52,'2 PLAYERS',()=>{G.vsCPU=false;saveSet()},!G.vsCPU);
+  if(G.vsCPU)['EASY','NORMAL','HARD'].forEach((d,i)=>button('d'+i,12+i*142,y0+58,134,52,d,()=>{G.diff=d;saveSet()},G.diff===d));
+  else{ctx.fillStyle='#cfd8e0';ctx.textAlign='center';ctx.font='600 16px Rajdhani,sans-serif';ctx.fillText('Phone flat between you:',cx,y0+80);ctx.fillText('BLUE plays from the top, RED from the bottom',cx,y0+100)}
+  button('help',12,y0+116,204,52,'HELP',()=>showPages(['help1','help2','help3']));
+  button('credits',224,y0+116,204,52,'CREDITS',()=>showPages(['credits']));
+  button('params',12,y0+174,204,52,'PARAMETERS',()=>openParams());
+  button('vol',224,y0+174,204,52,'VOLUME',()=>openParams('sound'));
+  button('watch',12,y0+232,416,52,'WATCH CPU vs CPU',startWatch);
   ctx.fillStyle='#e8b54a';ctx.textAlign='center';ctx.font='700 18px Rajdhani,sans-serif';
-  ctx.fillText('PORTRAIT MODE · VS COMPUTER',cx,y0+294);
+  ctx.fillText(G.vsCPU?'PORTRAIT MODE · VS COMPUTER':'PORTRAIT MODE · 2 PLAYERS, ONE PHONE',cx,y0+306);
 }
 function drawMenuUI(T){
   if(isPortraitLayout())return drawMenuUIP();
@@ -2430,14 +2462,20 @@ function updatePZone(){
     if(!s.isDeployed)html='<b>TAP TO DEPLOY</b>Fly to a spot, then tap anywhere';
     else if(P.tapDeploy)html=`<b>${G.paused?'PAUSED':'DRAG TO MOVE'}</b>Tap on a blueprint to build`;
     else if(ready)html=`<b>${P.fireOn==='release'?'LIFT FINGER':'TAP'}: ${e>=C.hits.big?'MEGA LASER':'LASER'}</b>${Math.floor(e)} / ${C.hits.big} hits`;
-    else html=`<b>${G.paused?'PAUSED':'DRAG TO MOVE'}</b>Hover a blueprint to build · ${Math.floor(e)} / ${C.hits.small} hits for laser`;
+    else html=`<b>${G.paused?'PAUSED':(G.two?'RED · ':'')+'DRAG TO MOVE'}</b>Hover a blueprint to build · ${Math.floor(e)} / ${C.hits.small} hits for laser`;
     key=html+ready;
     pLaser.style.setProperty('--cp',Math.min(100,e/C.hits.big*100)+'%');pLaser.classList.toggle('blink',!!lzFlash(s));
     const lk=e>=C.hits.big?'MEGA':e>=C.hits.small?'LASER!':'LASER';
     const ef=Math.floor(e);if(pLaser.dataset.k!==lk+ef){pLaser.dataset.k=lk+ef;pLaser.innerHTML=lk+'<small>'+ef+' / '+(e>=C.hits.small?C.hits.big:C.hits.small)+'</small>'}
     document.getElementById('pPause').textContent=G.paused?'RESUME':'PAUSE';}
   if(key!==pzKey){pzKey=key;pHint.innerHTML=html;pHint.classList.toggle('ready',ready)}
+  if(G.two&&G.mode==='play'){const s=G.A.ships[0],e=s.energy||0,P=C.port;let h2;
+    if(!s.isDeployed)h2='<b>TAP TO DEPLOY</b>Fly to a spot, then tap your side';
+    else if(e>=C.hits.small)h2=`<b>${P.fireOn==='release'?'LIFT FINGER':'TAP'}: ${e>=C.hits.big?'MEGA LASER':'LASER'}</b>${Math.floor(e)} / ${C.hits.big} hits`;
+    else h2=`<b>${G.paused?'PAUSED':'BLUE · DRAG TO MOVE'}</b>Hover a blueprint to build · ${Math.floor(e)} / ${C.hits.small} hits`;
+    if(pHint2.dataset.k!==h2){pHint2.dataset.k=h2;pHint2.innerHTML=h2}}
 }
+const pHint2=document.getElementById('pHint2');
 
 // ===== Main loop =====
 let last=performance.now(),acc=0;
@@ -2449,7 +2487,7 @@ function frame(now){
   if(G.curtainAnim){const c=G.curtainAnim;c.t+=dt/1.2;const k=Math.min(1,c.t),e=k<.5?2*k*k:1-(-2*k+2)**2/2;G.curtain=c.from+(c.to-c.from)*e;
     if(k>=1){G.curtainAnim=null;
       if(G.mode==='opening'){G.victory=-1;startGame()}
-      else if(G.mode==='closing'){G.mode='menu';G.A=null;G.watch=false;document.body.classList.remove('watching');PLAYING=false;G.portrait=false;document.body.classList.remove('playing');applyGrid();if(!SND.music&&!SND.want)music('MenuMusic',true)}}}
+      else if(G.mode==='closing'){G.mode='menu';G.A=null;G.watch=false;document.body.classList.remove('watching');PLAYING=false;G.portrait=false;G.two=false;document.body.classList.remove('playing','two','fingers');FINGERS=0;applyGrid();if(!SND.music&&!SND.want)music('MenuMusic',true)}}}
   ctx.setTransform(S,0,0,S,0,0);
   ctx.clearRect(0,0,W,H);
   if(G.A){A=G.A;drawArena(G.A.T)}else{ctx.fillStyle='#000';ctx.fillRect(0,0,W,H)}

@@ -205,7 +205,7 @@ const C={
   heavy:[{score:3,hp:1000,waitMin:.39,waitMax:.45,range:3.4,shotSpeed:500,dmg:105,len:20,uScore:2,uSpeed:75,crash:400,uHp:400,gfx:6,udShot:1,udCrash:1},
          {score:5,hp:1250,waitMin:.65,waitMax:.75,range:4.4,shotSpeed:600,dmg:140,len:23,uScore:4,uSpeed:50,crash:500,uHp:700,gfx:7,udShot:1,udCrash:1},
          {score:7,hp:1500,waitMin:.65,waitMax:.75,range:6,shotSpeed:400,dmg:210,len:26,uScore:6,uSpeed:30,crash:400,uHp:1000,gfx:8,udShot:1,udCrash:1}],
-  unitRadius:25,rotSpeed:10,fluct:20,deployTimeout:20,initialScore:30,maxDiamonds:40,diamondSpeed:250,
+  unitRadius:25,rotSpeed:10,fluct:20,deployTimeout:20,deployLate:10,initialScore:30,maxDiamonds:40,diamondSpeed:250,
   lightInterval:6.5,heavyInterval:13,cost:5,buildTime:.3,crashRange:1999.98,
   hits:{small:7,big:15},   // mothership shots that must hit to charge the laser / mega laser (portrait rules)
   coreTurret:1,   // share of turret damage that reaches a reactor
@@ -923,10 +923,10 @@ function shipDeploy(s){
   if(b.state===PRE){s.newDeploy=false;deployBuilding(b,s)}
   else if(s.newDeploy&&b.state===READY){s.newDeploy=false;deployBuilding(b,s)}
 }
-const zoneRows=()=>Math.max(1,Math.min(ROWS,Math.ceil(ROWS*C.coreZone-1e-6)));
+const zoneRows=()=>Math.floor(ROWS/2);   // your half
 const inZone=(p,r)=>(p===0?r:ROWS-1-r)<zoneRows();
 // the reactor may not sit on the outer squares of its zone: not on the zone's front row, not in the two side columns
-const coreRows=()=>Math.max(1,zoneRows()-1);
+const coreRows=()=>Math.max(2,zoneRows()-1);   // the reactor zone: your half minus the row nearest the enemy (and the back row, side columns)
 const coreOK=(p,r,c)=>{const d=p===0?r:ROWS-1-r;return d>=(coreRows()>=2?1:0)&&d<coreRows()&&c>=1&&c<=COLS-2};   // not the back row, the zone's front row or the side columns
 function deployFirst(s){
   const k=cellAt(s.x,s.y);if(!k||A.grid[k.r][k.c])return;
@@ -1624,8 +1624,10 @@ function step(){
   A.T+=DT;const T=A.T;if(hold)A.T0=T;
   trackProf();
   const due=A.ev.filter(e=>e.t<=T);A.ev=A.ev.filter(e=>e.t>T);for(const e of due)e.f();
-  if(A.countdown&&!(G.two||G.net)){A.count-=DT;if(A.count<=0){A.countdown=false;mustDeploy()}}   // no deploy timer between two humans
-  if(A.countdown&&(G.two||G.net)&&A.mainB[0]&&A.mainB[1])A.countdown=false;
+  if(A.countdown){const both=A.mainB[0]&&A.mainB[1];
+    if(both)A.countdown=false;
+    else if(G.two||G.net){if(A.mainB[0]||A.mainB[1]){if(A.count2==null)A.count2=C.deployLate;A.count2-=DT;if(A.count2<=0){A.countdown=false;mustDeploy()}}}   // 2nd player: C.deployLate s
+    else if(G.watch){A.count-=DT;if(A.count<=0){A.countdown=false;mustDeploy()}}}   // against the computer: no deploy timer
   if(!hold)for(const p of [0,1]){const m=drainMult(A.lv[p]||0)/udProd(p);   // power drain slows your own factories; being the underdog speeds them up
     if(T>=A.nextL[p]){produce(LIGHT,p);A.nextL[p]=T+C.lightInterval*m/pace()}
     if(T>=A.nextH[p]){produce(HEAVY,p);A.nextH[p]=T+C.heavyInterval*m/pace()}}
@@ -2012,27 +2014,32 @@ const HINT={start:[null,null],moved:[false,false],lz:[{t:-99},{t:-99}],
 function localHuman(p){if(G.watch)return false;if(G.net==='host')return p===1;if(G.net==='guest')return p===0;if(G.two)return true;return p===1&&!(G.ais&&G.ais[1])}
 function hintBox(p,cy,lines,col,alpha){   // text box centred on the board at height cy; the top player's box is turned round
   const cx=W/2;ctx.save();ctx.translate(cx,cy);if(p===0)ctx.rotate(Math.PI);ctx.globalAlpha=alpha;
-  ctx.font='700 17px Rajdhani,sans-serif';const w=Math.max(...lines.map(l=>ctx.measureText(l).width))+28,h=lines.length*21+14;
-  ctx.fillStyle='rgba(0,0,0,.72)';rr(-w/2,-h/2,w,h,9);ctx.fill();ctx.strokeStyle=col;ctx.lineWidth=2;ctx.stroke();
-  ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';lines.forEach((l,i)=>{ctx.fillStyle=i===lines.length-1?col:'#fff';ctx.fillText(l,0,-h/2+17+i*21)});
+  ctx.font='700 15px Rajdhani,sans-serif';const w=Math.min(W-12,Math.max(...lines.map(l=>ctx.measureText(l).width))+24),h=lines.length*17+9;
+  ctx.fillStyle='rgba(0,0,0,.72)';rr(-w/2,-h/2,w,h,8);ctx.fill();ctx.strokeStyle=col;ctx.lineWidth=2;ctx.stroke();
+  ctx.textAlign='center';ctx.textBaseline='middle';lines.forEach((l,i)=>{ctx.fillStyle=i===lines.length-1?col:'#fff';ctx.fillText(l,0,-h/2+13+i*17)});
   ctx.restore();ctx.textBaseline='alphabetic'}
+// the strip between a player's reactor zone and the enemy half: where that player's instructions go
+const hintY=p=>{const half=Math.floor(ROWS/2);return F+((p===1?ROWS-half:half-1)+.5)*SQ};
 function drawHints(T){if(!A||A.ending)return;const dk=!isTouch();
   for(const p of [0,1]){if(!localHuman(p))continue;const s=A.ships[p],t=TEAM[p];if(!s)continue;
     // before deploying: how to move, then how to deploy (over the player's reactor zone)
     if(!A.mainB[p]&&!s.isDeployed&&!s.dead){
       if(!HINT.start[p]&&s.active)HINT.start[p]={x:s.x,y:s.y};
       const st=HINT.start[p];if(st&&Math.hypot(s.x-st.x,s.y-st.y)>SQ*1.2)HINT.moved[p]=true;
-      const z=coreRows(),cy=p===1?F+(ROWS-z/2-.5)*SQ:F+(z/2+.5)*SQ;
-      const L=HINT.moved[p]?['CHOOSE A SPOT AND',dk?'CLICK TO DEPLOY!':'TAP ONCE TO DEPLOY!']
+      const late=A.count2!=null&&A.countdown?Math.max(0,Math.ceil(A.count2)):null;
+      let L=HINT.moved[p]?['CHOOSE A SPOT AND',dk?'CLICK TO DEPLOY!':'TAP ONCE TO DEPLOY!']
         :dk?['MOVE THE MOUSE','TO FLY YOUR SHIP']:['HOLD AND DRAG IN THE BOTTOM AREA','TO MOVE YOUR SHIP'];
-      hintBox(p,cy,L,t.l,.92+.08*Math.sin(T*4))}
+      if(late!=null)L=[HINT.moved[p]?(dk?'CHOOSE A SPOT AND CLICK TO DEPLOY!':'CHOOSE A SPOT AND TAP ONCE TO DEPLOY!'):(dk?'MOVE THE MOUSE TO FLY YOUR SHIP':'DRAG IN THE BOTTOM AREA TO MOVE'),late+' SECONDS LEFT'];
+      hintBox(p,hintY(p),L,late!=null&&late<=5&&Math.sin(T*12)>0?'#ff5040':t.l,.92+.08*Math.sin(T*4))}
+    else if(A.countdown&&A.count2!=null&&!A.mainB[1-p]){const late=Math.max(0,Math.ceil(A.count2));   // you're down, the other player isn't yet
+      hintBox(p,hintY(p),['WAITING FOR '+TEAM[1-p].n,late+' SECONDS LEFT'],t.l,.9)}
     // mega laser charged: flash 3 times; until it has been used once, again every 5 s
     const H=HINT.lz[p],full=s.isDeployed&&!s.dead&&(s.energy||0)>=C.hits.big;
     if(full&&!H.full){H.full=true;H.t=A.T;H.first=!H.used}
     if(!full&&H.full){H.full=false;H.used=true}
     if(full&&H.first&&A.T-H.t>1.8+5)H.t=A.T;
     const d=A.T-H.t;
-    if(full&&d>=0&&d<1.8&&Math.floor(d/.3)%2===0){const cy=p===1?H_Y1():F+26;
+    if(full&&d>=0&&d<1.8&&Math.floor(d/.3)%2===0){const cy=hintY(p);
       hintBox(p,cy,H.first?['LASER FULLY CHARGED',dk?'CLICK TO USE':'LIFT FINGER TO USE']:['LASER FULLY CHARGED'],'#ff6a5a',1)}
   }}
 const H_Y1=()=>H-F-(isTouch()?34:30);
@@ -2091,18 +2098,10 @@ function drawCountdown(T){
     else{ctx.fillRect(0,F,W,ly-F);ctx.fillRect(0,ly,SQ,H-F-ly-bk);ctx.fillRect(W-SQ,ly,SQ,H-F-ly-bk);ctx.fillRect(0,H-F-bk,W,bk)}
     const y0=p===0?F+bk:ly,y1=p===0?ly:H-F-bk;
     ctx.save();ctx.strokeStyle=t.c;ctx.lineWidth=2;ctx.setLineDash([10,7]);ctx.lineDashOffset=-T*30;ctx.strokeRect(SQ+1,y0+1,W-2*SQ-2,y1-y0-2);ctx.restore();
-    ctx.fillStyle=t.c;ctx.font='700 13px Rajdhani,sans-serif';ctx.textAlign='left';ctx.fillText('REACTOR ZONE',SQ+6,ly+(p===0?-6:15));
+    const lx=SQ+6,lyy=ly+(p===0?-6:15);ctx.save();ctx.fillStyle=t.c;ctx.font='700 13px Rajdhani,sans-serif';
+    if(p===0||G.net==='guest'){const cx=lx+40,cy=lyy-4;ctx.translate(cx,cy);ctx.rotate(Math.PI);ctx.translate(-cx,-cy)}   // faces its player
+    ctx.textAlign='left';ctx.fillText('REACTOR ZONE',lx,lyy);ctx.restore();
   }
-  const n=Math.max(0,Math.ceil(A.count)),k=Math.min(1.1,uiK)*(G.lastVsCPU?.8:1);
-  upright(W/2,G.lastVsCPU?F+(H-2*F)*.28:H/2,()=>{
-  ctx.save();ctx.translate(W/2,G.lastVsCPU?F+(H-2*F)*.28:H/2);ctx.scale(k,k);ctx.globalAlpha=.92;
-  ctx.fillStyle='rgba(0,0,0,.55)';rr(-180,-58,360,116,10);ctx.fill();ctx.strokeStyle='#e8b54a';ctx.lineWidth=2;ctx.stroke();
-  ctx.textAlign='center';ctx.fillStyle='#e8b54a';ctx.font='20px "Black Ops One",sans-serif';ctx.fillText(G.two||G.net?'DEPLOY YOUR REACTORS':'DEPLOY YOUR REACTOR',0,-26);
-  ctx.font='54px "Black Ops One",sans-serif';ctx.fillStyle=n<=5&&Math.sin(T*12)>0?'#ff5040':'#fff';if(G.two||G.net){ctx.font='600 16px Rajdhani,sans-serif';ctx.fillStyle='#fff';ctx.fillText('The match starts when both are down',0,22)}else ctx.fillText(String(n),0,34);
-  ctx.font='600 13px Rajdhani,sans-serif';ctx.fillStyle='#9ab';
-  const st=G.lastVsCPU?[A.mainB[0]?'CPU ready':'CPU waits for you',A.mainB[1]?'YOU ready':'YOU: fly into your zone, '+(isTouch()?'tap the screen':'click')]
-    :[0,1].map(p=>A.mainB[p]?TEAM[p].n+' ready':TEAM[p].n+': '+(G.two?'tap your side':G.net?'deploy':isTouch()&&p===1?'tap DEPLOY':'press '+(p?'L':'1')));ctx.fillText(st.join('   ·   '),0,52);
-  ctx.restore();});
 }
 function drawArena(T){
   ctx.save();
@@ -2316,10 +2315,10 @@ const TABS=[
   {k:'ship.laser.0.w',l:'Width, laser 1',u:'px',min:1,max:30,st:1},{k:'ship.laser.1.w',l:'Width, laser 2',u:'px',min:1,max:30,st:1}]},
  {id:'rules',name:'Rules',bal:1,items:[
   {k:'pace',l:'Game pace',u:'×',min:.1,max:3,st:.05,h:'Slows or speeds up production, light & heavy ship movement, fire rates and turret aiming. Shot speed and your mothership are not affected. 1 = original; try 0.7 for a calmer game.'},
-  {k:'deployTimeout',l:'Time to place your reactor',u:'s',min:5,max:90,st:1},{k:'initialScore',l:'Starting diamonds',min:0,max:200,st:1},
+  {k:'deployLate',l:'Two players: time left once one reactor is down',u:'s',min:3,max:60,st:1},{k:'deployTimeout',l:'CPU vs CPU: time to place the reactor',u:'s',min:5,max:90,st:1},{k:'initialScore',l:'Starting diamonds',min:0,max:200,st:1},
   {k:'maxDiamonds',l:'Diamond cap',min:5,max:200,st:5,h:'The bar shows 8 crystals of 5.'},{k:'cost',l:'Diamonds per build / upgrade',min:0,max:40,st:1},{k:'genOn',l:'Energy generators',t:'bool',h:'A 4th building that makes diamonds. A generator blueprint starts behind your reactor.'},{k:'coreRate',l:'Reactor makes diamonds',u:'diamonds/s',min:0,max:3,st:.05,h:'Always, at this constant rate.'},{k:'boost.on',l:'Full bank: build range +1',t:'bool',h:'With a full bank, building something also builds or upgrades the 4 squares around it.'},{k:'boost.after',l:'… starts after the bank is full for',u:'s',min:0,max:10,st:.5},{k:'boost.hold',l:'… ends after the bank is below full for',u:'s',min:0,max:10,st:.5},{k:'aid',l:'Reactor trickle while broke',u:'diamonds/s',min:0,max:2,st:.05,h:'While you can\'t afford a build, your reactor makes diamonds at this rate.'},{k:'upExtra',l:'Upgrades cost more (level 2 = 2×, level 3 = 3×)',t:'bool',h:'Building costs 1 crystal, upgrading to level 2 costs 2 crystals, to level 3 costs 3 crystals.'},
   {k:'buildTime',l:'Build time',u:'s',min:.1,max:5,st:.1},
-  {k:'coreZone',l:'Reactor zone',min:.1,max:1,st:.05,pct:1,h:'How far from your own edge you may place your reactor, as a share of the rows. 100% = anywhere (the original rule).'},
+  
   {k:'coreTurret',l:'Turret damage to reactors',min:0,max:1,st:.05,pct:1,h:'Turrets are defensive: at 40% a reactor takes only 40% of turret damage, so a turret rush needs ships, lasers or ramming to finish the job.'},
   {k:'lightInterval',l:'Light ships every',u:'s',min:1,max:60,st:.1},{k:'heavyInterval',l:'Heavy ships every',u:'s',min:1,max:60,st:.1},
   {k:'diamondSpeed',l:'Diamond fly speed',u:'px/s',min:50,max:1500,st:10},{k:'unitRadius',l:'Unit hit radius',u:'px',min:5,max:60,st:1},
@@ -2553,7 +2552,7 @@ function updatePZone(){
   const dk=!isTouch();
   if(G.mode!=='play')html=key='';
   else{const s=G.A.ships[G.net==='guest'?0:1],e=s.energy||0,P=C.port;ready=e>=C.hits.small;
-    if(!s.isDeployed)html=dk?'<b>CLICK TO DEPLOY</b>Move the mouse to fly to a spot, then click':'<b>TAP TO DEPLOY</b>Fly to a spot, then tap anywhere';
+    if(!s.isDeployed)html='';   // the deploy instructions are on the board
     else if(P.tapDeploy)html=`<b>${G.paused?'PAUSED':'DRAG TO MOVE'}</b>Tap on a blueprint to build`;
     else if(ready)html=`<b>${dk?'CLICK':P.fireOn==='release'?'LIFT FINGER':'TAP'}: ${e>=C.hits.big?'MEGA LASER':'LASER'}</b>${Math.floor(e)} / ${C.hits.big} hits`;
     else html=`<b>${G.paused?(dk?'PAUSED · CLICK TO PLAY':'PAUSED'):(G.two?'RED · ':'')+(dk?'MOVE THE MOUSE':'DRAG TO MOVE')}</b>Hover a blueprint to build · ${Math.floor(e)} / ${C.hits.small} hits for laser${dk?' · right click pauses':''}`;
@@ -2564,7 +2563,7 @@ function updatePZone(){
     document.getElementById('pPause').textContent=G.paused?'RESUME':'PAUSE';}
   if(key!==pzKey){pzKey=key;pHint.innerHTML=html;pHint.classList.toggle('ready',ready)}
   if(G.two&&G.mode==='play'){const s=G.A.ships[0],e=s.energy||0,P=C.port;let h2;
-    if(!s.isDeployed)h2='<b>TAP TO DEPLOY</b>Fly to a spot, then tap your side';
+    if(!s.isDeployed)h2='';
     else if(e>=C.hits.small)h2=`<b>${P.fireOn==='release'?'LIFT FINGER':'TAP'}: ${e>=C.hits.big?'MEGA LASER':'LASER'}</b>${Math.floor(e)} / ${C.hits.big} hits`;
     else h2=`<b>${G.paused?'PAUSED':'BLUE · DRAG TO MOVE'}</b>Hover a blueprint to build · ${Math.floor(e)} / ${C.hits.small} hits`;
     if(pHint2.dataset.k!==h2){pHint2.dataset.k=h2;pHint2.innerHTML=h2}}
@@ -2642,7 +2641,7 @@ function snapshot(){const a=A,sc={};
     if(full||NET.bLast.get(key)!==j){NET.bLast.set(key,j);b.push(o)}}
   const gone=[];for(const key of NET.bLast.keys())if(!seen.has(key)){gone.push(key);NET.bLast.delete(key)}
   const fx=[];for(const f of a.fx)if(!NET.sentFx.has(f)){NET.sentFx.add(f);fx.push(ser(f,1))}
-  return{k:'s',T:a.T,paused:G.paused,sc,b,full,gone,mb:a.mainB.map(m=>m?[m.r,m.c]:null),
+  return{k:'s',T:a.T,paused:G.paused,sc,b,full,gone,mb:a.mainB.map(m=>m?[m.r,m.c]:null),cd:a.countdown,c2:a.count2,
     u:a.units.map(u=>pick(u,U_KEYS)),sh:a.shots.map(x=>pick(x,S_KEYS)),
     s:a.ships.map(x=>Object.assign(ser(x,1),{_id:idOf(x),hlr:x.hl?[x.hl.r,x.hl.c]:null,dc:x.dcell?[x.dcell.x,x.dcell.y]:null})),
     dia:a.dia.map(x=>ser(x,1)),met:(a.met||[]).map(x=>ser(x,1)),fx,sq:NET.sq.splice(0)}}
@@ -2661,7 +2660,7 @@ function netGuestFrame(dt){
     if(d.full||!a.grid||a.grid.length!==ROWS){a.grid=[];for(let r=0;r<ROWS;r++)a.grid.push(new Array(COLS).fill(null))}
     for(const key of d.gone||[]){const r=Math.floor(key/64),c=key%64;if(a.grid[r])a.grid[r][c]=null}
     for(const b of d.b)if(a.grid[b.r])a.grid[b.r][b.c]=b;
-    a.mainB=d.mb.map(m=>m?a.grid[m[0]][m[1]]:null);
+    a.mainB=d.mb.map(m=>m?a.grid[m[0]][m[1]]:null);a.countdown=d.cd;a.count2=d.c2;
     const prev=new Map();for(const L of [a.units||[],a.shots||[],a.ships||[]])for(const o of L)prev.set(o._id,o);
     const link=o=>{const q=prev.get(o._id);o._x0=q?q._x1??q.x:o.x;o._y0=q?q._y1??q.y:o.y;o._x1=o.x;o._y1=o.y;return o};
     a.units=d.u.map(link);a.shots=d.sh.map(link);a.ships=d.s.map(o=>{link(o);o.hl=o.hlr?a.grid[o.hlr[0]][o.hlr[1]]:null;o.dcell=o.dc?{x:o.dc[0],y:o.dc[1]}:null;return o});

@@ -1,0 +1,8 @@
+{
+  "name": "deploygil",
+  "private": true,
+  "type": "module",
+  "description": "DEPLOY! browser game + online relay server (no dependencies)",
+  "engines": { "node": ">=18" },
+  "scripts": { "start": "node server/server.js" }
+}

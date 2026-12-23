@@ -90,6 +90,16 @@ body.portrait.tapdeploy.playing #pLaser{display:flex}
 #pLaser.blink{background:#fff;color:#1a0a0a;box-shadow:0 0 22px #fff}
 body.portrait:not(.playing) #pPause,body.portrait:not(.playing) #pParams{display:none}
 /* parameters screen */
+#online{position:fixed;inset:0;z-index:9;background:rgba(5,7,10,.97);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#dfe8ee;font:600 16px Rajdhani,sans-serif;padding:20px;text-align:center}
+#online[hidden]{display:none}
+#online h2{font:28px "Black Ops One",sans-serif;color:#e8b54a;margin:0}
+#online .ohelp{max-width:340px;margin:0;color:#9ab}
+#online .pb{min-width:220px;min-height:48px;font-size:18px}
+#oCode{font:46px "Black Ops One",sans-serif;letter-spacing:8px;color:#fff;margin:4px 0}
+#online .orow{display:flex;gap:8px}
+#oJoinCode{width:120px;font:26px "Black Ops One",sans-serif;text-align:center;text-transform:uppercase;background:#11161c;color:#fff;border:1px solid #5a4a26;border-radius:8px}
+#oStatus{min-height:22px;color:#e8b54a;max-width:340px}
+#online details{color:#7d8a96;font-size:13px}#oServer{width:260px;background:#11161c;color:#cfd8e0;border:1px solid #333;border-radius:6px;padding:4px}
 #params{position:fixed;inset:0;z-index:8;background:rgba(5,7,10,.97);display:flex;flex-direction:column;color:#dfe8ee;font:600 15px Rajdhani,sans-serif;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);touch-action:pan-y;-webkit-user-select:none;user-select:none}
 #params[hidden]{display:none}
@@ -156,6 +166,16 @@ body:not(.touch) .pbtns .pb{font-size:13px;padding:4px 9px;min-height:30px}
 </div>
 <div id="watchBar"><button type="button" data-sp="1">×1</button><button type="button" data-sp="2">×2</button><button type="button" data-sp="3">×3</button><button type="button" data-sp="5">×5</button><span id="wInfo"></span><button type="button" id="wMenu">MENU</button></div>
 <div id="joyBase"><div id="joyKnob"></div></div><div id="joyBase2" class="jb2"><div id="joyKnob2"></div></div>
+<div id="online" hidden role="dialog" aria-label="Online">
+  <h2>PLAY ONLINE</h2>
+  <p class="ohelp">Two phones, anywhere. One player creates a room and sends the code or link, the other joins.</p>
+  <button class="pb main" id="oCreate" type="button">CREATE ROOM</button>
+  <div id="oRoom" hidden><div id="oCode"></div><button class="pb" id="oShare" type="button">SEND INVITE</button></div>
+  <div class="orow"><input id="oJoinCode" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="CODE"><button class="pb main" id="oJoin" type="button">JOIN</button></div>
+  <div id="oStatus"></div>
+  <details><summary>server</summary><input id="oServer" placeholder="wss://..."></details>
+  <button class="pb" id="oClose" type="button">CLOSE</button>
+</div>
 <div id="params" hidden role="dialog" aria-label="Parameters">
   <div class="ph"><h2>PARAMETERS</h2><div class="ptabs" id="ptabs" role="tablist"></div><button class="pb main" id="pclose" type="button">CLOSE</button></div>
   <div class="pbody" id="pbody"></div>
@@ -431,6 +451,7 @@ function audioInit(){
   }
 }
 function sfx(n,vol){
+  if(G.net==='host'&&NET.sq.length<40)NET.sq.push([n,vol]);
   if(!SND.ctx||!SND.buf[n])return;
   if((SND.count[n]||0)>=3)return;
   try{const s=SND.ctx.createBufferSource();s.buffer=SND.buf[n];let out=SND.fx;
@@ -600,20 +621,25 @@ function startFromMenu(){
   if(G.mode!=='menu')return;
   sfx('MenuClick');sfx('MenuOpen');G.mode='opening';G.curtainAnim={from:0,to:1,t:0};
 }
-function pauseGame(){if(G.mode!=='play'||G.paused)return;G.paused=true}
-function resumeGame(){if(isTouch()&&!screenPortrait())return;G.paused=false;held.clear();for(const t of TOUCHES)t.fireTap=t.deployTap=t.ptap=t.prel=t.plaser=false}
+function pauseGame(){if(G.mode!=='play'||G.paused)return;if(G.net==='guest'){netSend({k:'pause',on:true});return}G.paused=true}
+function resumeGame(){if(isTouch()&&!screenPortrait())return;if(G.net==='guest'){netSend({k:'pause',on:false});return}G.paused=false;held.clear();for(const t of TOUCHES)t.fireTap=t.deployTap=t.ptap=t.prel=t.plaser=false}
 function startGame(){
   stopMusic();
   G.portrait=isTouch();PORTRAIT_GAME=G.portrait;
-  G.two=G.portrait&&!G.vsCPU&&!G.watch;document.body.classList.toggle('two',G.two);PLAYING=false;applyGrid();PLAYING=true;document.body.classList.add('playing');document.body.classList.toggle('tapdeploy',!!C.port.tapDeploy);
+  if(G.net)G.portrait=PORTRAIT_GAME=true;
+  G.two=G.portrait&&!G.vsCPU&&!G.watch&&!G.net;document.body.classList.toggle('two',G.two);
+  if(G.net==='guest'){[ROWS,COLS,F]=NET.grid;document.body.classList.add('portrait');PLAYING=true;applyGrid()}else{PLAYING=false;applyGrid();PLAYING=true}
+  if(G.net==='host')netSend({k:'init',C:JSON.parse(JSON.stringify(C)),rows:ROWS,cols:COLS,f:F});document.body.classList.add('playing');document.body.classList.toggle('tapdeploy',!!C.port.tapDeploy);
   G.A=newArena();A=G.A;G.mode='play';G.paused=false;G.curtain=1;
   if(G.watch){G.ai=newAI(0,G.diff);G.ais=[G.ai,newAI(1,G.diff)];G.lastVsCPU=true;document.body.classList.add('watching');setSpeed(G.speed||1)}
+  else if(G.net){G.ai=null;G.ais=[null,null];G.lastVsCPU=false}
   else{G.ai=G.vsCPU?newAI(0,G.diff):null;if(G.ai){G.ai.wait=true;if(G.diff!=='EASY'&&AIK.learn)aiLearnInit(G.ai)}G.ais=[G.ai,null];G.lastVsCPU=G.vsCPU}
   for(const s of G.A.ships){resetShipPos(s);respawnShip(s)}
   music('IntroMusic',false,()=>{if(G.mode==='play'&&G.A&&!G.A.ending)music('BackgroundMusic',true)});
 }
 function gameOver(winner){
   if(G.mode!=='play')return;
+  if(G.net==='host')netSend({k:'end',w:winner});
   learnEnd(winner);
   if(!G.A||!G.A.ending)stopMusic();G.victory=winner;G.mode='closing';G.paused=false;G.curtainAnim={from:1,to:0,t:0};sfx('MenuClose');
 }
@@ -906,7 +932,7 @@ function humanCtl(p){
   for(const k of sets){if(held.has(k.up))y=-1;if(held.has(k.down))y=1;if(held.has(k.left))x=-1;if(held.has(k.right))x=1;
     fire=fire||held.has(k.fire)||pressed.includes(k.fire);deploy=deploy||held.has(k.deploy)||pressed.includes(k.deploy)}
   const TOUCH=TOUCHES[p];
-  if(p===1||G.two){if(TOUCH.jx||TOUCH.jy){x=TOUCH.jx;y=TOUCH.jy}fire=fire||TOUCH.fire||TOUCH.fireTap;deploy=deploy||TOUCH.deploy||TOUCH.deployTap;
+  if(p===1||G.two||G.net==='host'){if(TOUCH.jx||TOUCH.jy){x=TOUCH.jx;y=TOUCH.jy}fire=fire||TOUCH.fire||TOUCH.fireTap;deploy=deploy||TOUCH.deploy||TOUCH.deployTap;
     if(C.opt.autofire)fire=!fire}
   return{x,y,fire,deploy};
 }
@@ -958,7 +984,7 @@ function updateShip(s){
   if(s.dead){s.prevFire=false;return}
   s.radius=C.ship.radius*C.look.mother*SQ/68;
   const c=ctl(s.p),human=!(G.ais&&G.ais[s.p]);
-  const tp=human&&(s.p===1||G.two);
+  const tp=human&&(s.p===1||G.two||G.net==='host');
   if(tp&&(trackActive()||s.p===0)&&!c.x&&!c.y)trackShip(s);else{s.tx=null;if(tp)TOUCHES[s.p].tdx=TOUCHES[s.p].tdy=0;moveShip(s,c)}
   if(G.portrait){portraitShip(s,c,human);return}
   if(c.fire)shipShoot(s);else if(s.prevFire&&s.active)startCharging(s);   // releasing fire starts the laser charge
@@ -1854,8 +1880,8 @@ function drawShipRings(s,t,R,T){
   if(mb&&!mb.removed){const pc=Math.max(0,Math.ceil(100*mb.hp/mb.maxHp)),y=s.p===0?R+13:-R-7,core=mb.hp<=0;
     const txt=core?'CORE':pc+'%';
     ctx.font='700 12px Rajdhani,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillText(txt,1,y+1);
-    ctx.fillStyle=core?(Math.sin(T*12)>0?'#ff4a4a':'#fff'):pc>60?'#bff7c8':pc>30?'#ffc04a':'#ff4a4a';ctx.fillText(txt,0,y);
+    upright(0,y,()=>{ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillText(txt,1,y+1);
+    ctx.fillStyle=core?(Math.sin(T*12)>0?'#ff4a4a':'#fff'):pc>60?'#bff7c8':pc>30?'#ffc04a':'#ff4a4a';ctx.fillText(txt,0,y)});
     if(mb.shMax>0){const k=mb.sh/mb.shMax,yy=y+(s.p===0?9:-9);ctx.fillStyle='rgba(0,0,0,.5)';ctx.fillRect(-14,yy-1.5,28,3);ctx.fillStyle='#5fe3ff';ctx.fillRect(-14,yy-1.5,28*k,3)}
     ctx.textBaseline='alphabetic'}
 }
@@ -1927,7 +1953,7 @@ function drawShot(sh){
 function drawFx(T){
   for(const f of A.fx){if(!f.txt)continue;const k=(T-f.t0)/f.life;if(k<0||k>1)continue;
     ctx.save();ctx.globalAlpha=1-k*k;ctx.fillStyle=f.c||'#ffd34a';ctx.strokeStyle='rgba(0,0,0,.7)';ctx.lineWidth=f.big?4:3;ctx.font=`700 ${f.big?22:15}px Rajdhani,sans-serif`;ctx.textAlign='center';
-    const y=f.y-14-k*26,tx=f.big?f.txt:f.txt+'♦';ctx.strokeText(tx,f.x,y);ctx.fillText(tx,f.x,y);ctx.restore()}
+    const y=f.y-14-k*26,tx=f.big?f.txt:f.txt+'♦';upright(f.x,y,()=>{ctx.strokeText(tx,f.x,y);ctx.fillText(tx,f.x,y)});ctx.restore()}
   // smoke (below), then fire puffs with normal blending so they stay orange/red, then an additive hot core + flash
   const fpos=(f,T)=>{const tt=T-f.t0,k=tt/f.life,dr=1-k*.55;return [f.x+f.vx*tt*dr,f.y+f.vy*tt*dr-12*tt*tt,f.sz*(k<.25?1+k*3:1.75*(1-k)+.2)]};
   for(const f of A.fx){if(!f.smoke)continue;const k=(T-f.t0)/f.life;if(k<0)continue;const tt=T-f.t0;
@@ -1951,6 +1977,11 @@ function drawDiamonds(T){
     const a=d.done<0?1:Math.max(0,1-(T-d.done)/.5);drawDiamond(d.x0+(d.tx-d.x0)*e,d.y0+(d.ty-d.y0)*e,4,a)}
   noGlow();
 }
+// bars face their player: 2 players on one phone -> the top (blue) bar is turned round; online guest (whole view turned) -> both
+function drawBarO(p,T){const turn=(G.two&&p===0)||(G.net==='guest');if(!turn)return drawBar(p,T);
+  const cy=p===0?F/2:H-F/2;ctx.save();ctx.translate(W/2,cy);ctx.rotate(Math.PI);ctx.translate(-W/2,-cy);drawBar(p,T);ctx.restore()}
+// draw something the right way up for the online guest (their whole view is turned 180 degrees)
+function upright(x,y,fn){if(G.net!=='guest')return fn();ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI);ctx.translate(-x,-y);fn();ctx.restore()}
 function drawBar(p,T){
   const t=TEAM[p],y0=p===0?0:H-F,K=hudK(),BW=W/K;
   ctx.save();ctx.translate(0,y0);
@@ -2005,14 +2036,15 @@ function drawCountdown(T){
     ctx.fillStyle=t.c;ctx.font='700 13px Rajdhani,sans-serif';ctx.textAlign='left';ctx.fillText('REACTOR ZONE',SQ+6,ly+(p===0?-6:15));
   }
   const n=Math.max(0,Math.ceil(A.count)),k=Math.min(1.1,uiK)*(G.lastVsCPU?.8:1);
+  upright(W/2,G.lastVsCPU?F+(H-2*F)*.28:H/2,()=>{
   ctx.save();ctx.translate(W/2,G.lastVsCPU?F+(H-2*F)*.28:H/2);ctx.scale(k,k);ctx.globalAlpha=.92;
   ctx.fillStyle='rgba(0,0,0,.55)';rr(-180,-58,360,116,10);ctx.fill();ctx.strokeStyle='#e8b54a';ctx.lineWidth=2;ctx.stroke();
   ctx.textAlign='center';ctx.fillStyle='#e8b54a';ctx.font='20px "Black Ops One",sans-serif';ctx.fillText('DEPLOY YOUR REACTOR',0,-26);
   ctx.font='54px "Black Ops One",sans-serif';ctx.fillStyle=n<=5&&Math.sin(T*12)>0?'#ff5040':'#fff';ctx.fillText(String(n),0,34);
   ctx.font='600 13px Rajdhani,sans-serif';ctx.fillStyle='#9ab';
   const st=G.lastVsCPU?[A.mainB[0]?'CPU ready':'CPU waits for you',A.mainB[1]?'YOU ready':'YOU: fly into your zone, '+(G.portrait?'tap the screen':isTouch()?'tap DEPLOY':'press 1 or L')]
-    :[0,1].map(p=>A.mainB[p]?TEAM[p].n+' ready':TEAM[p].n+': '+(G.two?'tap your side':isTouch()&&p===1?'tap DEPLOY':'press '+(p?'L':'1')));ctx.fillText(st.join('   ·   '),0,52);
-  ctx.restore();
+    :[0,1].map(p=>A.mainB[p]?TEAM[p].n+' ready':TEAM[p].n+': '+(G.two||G.net?'tap your side':isTouch()&&p===1?'tap DEPLOY':'press '+(p?'L':'1')));ctx.fillText(st.join('   ·   '),0,52);
+  ctx.restore();});
 }
 function drawArena(T){
   ctx.save();
@@ -2030,7 +2062,7 @@ function drawArena(T){
   drawFx(T);
   ctx.restore();
   drawFrames(T);
-  drawBar(0,T);drawBar(1,T);
+  drawBarO(0,T);drawBarO(1,T);
   drawDiamonds(T);
   drawCountdown(T);
 }
@@ -2117,7 +2149,8 @@ function drawMenuUIP(){
   button('credits',224,y0+116,204,52,'CREDITS',()=>showPages(['credits']));
   button('params',12,y0+174,204,52,'PARAMETERS',()=>openParams());
   button('vol',224,y0+174,204,52,'VOLUME',()=>openParams('sound'));
-  button('watch',12,y0+232,416,52,'WATCH CPU vs CPU',startWatch);
+  button('online',12,y0+232,204,52,'PLAY ONLINE',openOnline);
+  button('watch',224,y0+232,204,52,'WATCH CPU',startWatch);
   ctx.fillStyle='#e8b54a';ctx.textAlign='center';ctx.font='700 18px Rajdhani,sans-serif';
   ctx.fillText(G.vsCPU?'PORTRAIT MODE · VS COMPUTER':'PORTRAIT MODE · 2 PLAYERS, ONE PHONE',cx,y0+306);
 }
@@ -2150,8 +2183,8 @@ function drawPauseP(){
   ctx.save();rr(8,y,424,470,12);ctx.fillStyle='rgba(12,15,20,.96)';ctx.fill();ctx.strokeStyle='#e8b54a';ctx.lineWidth=2;ctx.stroke();
   ctx.fillStyle='#e8b54a';ctx.font='34px "Black Ops One",sans-serif';ctx.textAlign='center';ctx.fillText('PAUSED',UIW/2,y+46);ctx.restore();
   button('resume',24,y+64,392,80,'RESUME',resumeGame);
-  button('restart',24,y+154,192,66,'RESTART',startGame);
-  button('mainmenu',224,y+154,192,66,'MAIN MENU',()=>{G.paused=false;gameOver(-1)});
+  if(!G.net)button('restart',24,y+154,192,66,'RESTART',startGame);
+  button('mainmenu',G.net?24:224,y+154,G.net?392:192,66,G.net?'LEAVE MATCH':'MAIN MENU',()=>{if(G.net==='guest'){netLeave('');return}G.paused=false;gameOver(-1)});
   button('qsnap',24,y+230,192,66,'SNAP: '+(C.move.snap?'ON':'OFF'),()=>{C.move.snap=!C.move.snap;saveParams()},C.move.snap);
   button('qtap',224,y+230,192,66,'TAP TO BUILD: '+(C.port.tapDeploy?'ON':'OFF'),()=>{C.port.tapDeploy=!C.port.tapDeploy;document.body.classList.toggle('tapdeploy',C.port.tapDeploy);saveParams()},C.port.tapDeploy);
   [['phelp','HELP',()=>showPages(['help1','help2','help3'])],['pparams','PARAMETERS',()=>openParams()],['pvol','VOLUME',()=>openParams('sound')]]
@@ -2458,7 +2491,7 @@ let pzKey='';
 function updatePZone(){
   let key,html,ready=false;
   if(G.mode!=='play')html=key='<b>PORTRAIT MODE</b>One finger: drag to move, tap to act';
-  else{const s=G.A.ships[1],e=s.energy||0,P=C.port;ready=e>=C.hits.small;
+  else{const s=G.A.ships[G.net==='guest'?0:1],e=s.energy||0,P=C.port;ready=e>=C.hits.small;
     if(!s.isDeployed)html='<b>TAP TO DEPLOY</b>Fly to a spot, then tap anywhere';
     else if(P.tapDeploy)html=`<b>${G.paused?'PAUSED':'DRAG TO MOVE'}</b>Tap on a blueprint to build`;
     else if(ready)html=`<b>${P.fireOn==='release'?'LIFT FINGER':'TAP'}: ${e>=C.hits.big?'MEGA LASER':'LASER'}</b>${Math.floor(e)} / ${C.hits.big} hits`;
@@ -2479,18 +2512,130 @@ const pHint2=document.getElementById('pHint2');
 
 // ===== Main loop =====
 let last=performance.now(),acc=0;
+// ===== Online play (2 phones) =====
+// The server only pairs players by a 4-letter room code and relays messages. The host (RED, bottom) runs the match and
+// streams snapshots ~15 times a second; the guest (BLUE) sends its finger input and draws the snapshots, its view turned
+// so that its own base is at the bottom. Sounds and effects are replayed on the guest.
+const NET={ws:null,role:null,code:null,sq:[],sentFx:new WeakSet(),sendT:0,inT:0,snaps:[],myC:null,ids:0,ping:0};
+const DEFAULT_SERVER='wss://deploygil.onrender.com';
+function netServer(){const q=new URLSearchParams(location.search).get('server');if(q)return q;
+  try{const s=localStorage.getItem('deploy-server');if(s)return s}catch(e){}
+  if(/onrender\.com$/.test(location.hostname)||(/^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname)&&location.port))return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws';
+  return DEFAULT_SERVER}
+const oEl=id=>document.getElementById(id);
+function oStatus(t){oEl('oStatus').textContent=t}
+function openOnline(code){audioInit();oEl('online').hidden=false;oEl('oServer').value=netServer();if(code){oEl('oJoinCode').value=code;netJoin(code)}}
+function closeOnline(){oEl('online').hidden=true;if(!G.net)netClose()}
+function netConnect(then){
+  if(NET.ws&&NET.ws.readyState===1)return then();
+  let url=oEl('oServer').value.trim()||netServer();if(!/\/ws$/.test(url))url=url.replace(/\/$/,'')+'/ws';
+  oStatus('Connecting… (a sleeping server can take about a minute to wake up)');
+  let ws;try{ws=new WebSocket(url)}catch(e){oStatus('Can\'t reach the server: '+url);return}
+  NET.ws=ws;ws.onopen=()=>{oStatus('Connected');then()};
+  ws.onerror=()=>oStatus('Can\'t reach the server ('+url+')');
+  ws.onclose=()=>{if(NET.ws===ws){NET.ws=null;if(G.net)netLeave('Connection lost')}};
+  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}netOnMsg(m)};
+}
+function netRaw(m){if(NET.ws&&NET.ws.readyState===1)NET.ws.send(JSON.stringify(m))}
+function netSend(d){netRaw({t:'relay',d})}
+function netCreate(){netConnect(()=>netRaw({t:'create'}))}
+function netJoin(code){code=String(code||oEl('oJoinCode').value).toUpperCase().trim();if(code.length!==4){oStatus('Type the 4-letter code');return}netConnect(()=>netRaw({t:'join',code}))}
+function inviteLink(){const u=new URL(location.href);u.search='';u.searchParams.set('room',NET.code);if(!/onrender\.com$/.test(location.hostname))u.searchParams.set('server',oEl('oServer').value.trim()||netServer());return u.toString()}
+function netOnMsg(m){
+  if(m.t==='created'){NET.role='host';NET.code=m.code;oEl('oRoom').hidden=false;oEl('oCode').textContent=m.code;oStatus('Waiting for the other player…');return}
+  if(m.t==='joined'){NET.role='guest';NET.code=m.code;oStatus('Joined '+m.code+' – the host starts the match…');return}
+  if(m.t==='err'){oStatus(m.m);return}
+  if(m.t==='peer'){NET.bT=0;NET.ids=0;oStatus('Player joined – starting!');oEl('online').hidden=true;G.net='host';G.vsCPU=false;G.victory=-1;startFromMenu();return}
+  if(m.t==='left'){netLeave('The other player left');return}
+  if(m.t!=='relay')return;const d=m.d;
+  if(NET.role==='host'){
+    if(d.k==='i'){const t=TOUCH0;t.tdx+=d.dx||0;t.tdy+=d.dy||0;if(d.tap)t.ptap=true;if(d.rel)t.prel=true;if(d.las)t.plaser=true;t.joyId=d.on?'net':null}
+    else if(d.k==='pause'){if(G.mode==='play'){if(d.on)G.paused=true;else{G.paused=false;held.clear()}}}
+    return}
+  // guest
+  if(d.k==='init'){NET.myC=NET.myC||JSON.stringify(C);for(const k in d.C)C[k]=d.C[k];NET.grid=[d.rows,d.cols,d.f];
+    oEl('online').hidden=true;G.net='guest';G.vsCPU=false;G.victory=-1;NET.snaps=[];startFromMenu()}
+  else if(d.k==='s'){NET.snaps.push({at:performance.now(),d});if(NET.snaps.length>3)NET.snaps.shift();for(const q of d.sq||[])sfx(q[0],q[1])}
+  else if(d.k==='end'){if(G.mode==='play'){stopMusic();G.victory=d.w;G.mode='closing';G.paused=false;G.curtainAnim={from:1,to:0,t:0};sfx('MenuClose')}}
+}
+function netClose(){if(NET.ws){try{netRaw({t:'leave'});NET.ws.close()}catch(e){}NET.ws=null}NET.role=null;NET.code=null;oEl('oRoom').hidden=true}
+function netLeave(msg){const was=G.net;G.net=null;netClose();
+  if(NET.myC){try{const o=JSON.parse(NET.myC);for(const k in o)C[k]=o[k]}catch(e){}NET.myC=null}
+  if(was&&G.mode==='play'){G.mode='closing';G.paused=false;G.victory=-1;G.curtainAnim={from:1,to:0,t:0};stopMusic()}
+  if(msg){oEl('online').hidden=false;oStatus(msg)}}
+// --- host: snapshot ---
+const NOSER=new Set(['tgt','target','hl','dcell','L','made','ai','spot','src','owner','parent','hit']);
+function ser(o,depth){const r={};for(const k in o){if(NOSER.has(k))continue;const v=o[k],t=typeof v;
+    if(t==='number')r[k]=Math.round(v*100)/100;else if(t==='string'||t==='boolean')r[k]=v;
+    else if(v&&t==='object'&&depth<2&&!(('p' in v)&&(('type' in v)||('kind' in v))))r[k]=Array.isArray(v)?v.map(x=>x&&typeof x==='object'?ser(x,depth+1):(typeof x==='number'?Math.round(x*100)/100:x)):ser(v,depth+1)}
+  return r}
+const idOf=o=>o._id||(o._id=++NET.ids);
+const U_KEYS=['p','level','kind','x','y','rot','born','trot','recoil','len','flash','hp','maxHp'],S_KEYS=['p','gfx','x','y','vx','vy'];
+const pick=(o,ks)=>{const r={_id:idOf(o)};for(const k of ks){const v=o[k];if(v!==undefined)r[k]=typeof v==='number'?Math.round(v*10)/10:v}return r};
+function snapshot(){const a=A,sc={};
+  for(const k in a){if(['grid','units','shots','ships','fx','dia','met','ev','mainB','st','prof'].includes(k))continue;const v=a[k],t=typeof v;
+    if(t==='number'||t==='boolean'||t==='string')sc[k]=v;else if(Array.isArray(v)&&v.every(x=>x==null||typeof x!=='object'||!('p' in x&&'type' in x)))sc[k]=v.map(x=>x&&typeof x==='object'?ser(x,1):x);
+    else if(v&&t==='object'&&!('p' in v))sc[k]=ser(v,1)}
+  const b=[],full=!NET.bT||a.T-NET.bT>2,seen=new Set();if(full){NET.bT=a.T;NET.bLast=new Map()}
+  for(const row of a.grid)for(const x of row)if(x){const o=ser(x,0),key=x.r*64+x.c,j=JSON.stringify(o);seen.add(key);
+    if(full||NET.bLast.get(key)!==j){NET.bLast.set(key,j);b.push(o)}}
+  const gone=[];for(const key of NET.bLast.keys())if(!seen.has(key)){gone.push(key);NET.bLast.delete(key)}
+  const fx=[];for(const f of a.fx)if(!NET.sentFx.has(f)){NET.sentFx.add(f);fx.push(ser(f,1))}
+  return{k:'s',T:a.T,paused:G.paused,sc,b,full,gone,mb:a.mainB.map(m=>m?[m.r,m.c]:null),
+    u:a.units.map(u=>pick(u,U_KEYS)),sh:a.shots.map(x=>pick(x,S_KEYS)),
+    s:a.ships.map(x=>Object.assign(ser(x,1),{_id:idOf(x),hlr:x.hl?[x.hl.r,x.hl.c]:null,dc:x.dcell?[x.dcell.x,x.dcell.y]:null})),
+    dia:a.dia.map(x=>ser(x,1)),met:(a.met||[]).map(x=>ser(x,1)),fx,sq:NET.sq.splice(0)}}
+function netHostFrame(dt){NET.sendT-=dt;if(NET.sendT>0||!G.A)return;NET.sendT=1/15;
+  if(NET.ws&&NET.ws.bufferedAmount>256*1024)return;   // slow connection: skip a frame rather than pile up
+  netSend(snapshot())}
+// --- guest: input + drawing the snapshots ---
+function netGuestFrame(dt){
+  NET.inT-=dt;if(NET.inT<=0){NET.inT=1/30;const t=TOUCH;   // the guest's view is turned, so its finger moves are mirrored
+    if(t.tdx||t.tdy||t.ptap||t.prel||t.plaser||(t.joyId!==null)!==NET.wasOn){netSend({k:'i',dx:-t.tdx,dy:-t.tdy,tap:t.ptap,rel:t.prel,las:t.plaser,on:t.joyId!==null});NET.wasOn=t.joyId!==null}
+    t.tdx=t.tdy=0;t.ptap=t.prel=t.plaser=false}
+  const n=NET.snaps.length;if(!n)return;const S1=NET.snaps[n-1],S0=n>1?NET.snaps[n-2]:S1,d=S1.d;
+  const span=Math.max(30,S1.at-S0.at),k=Math.max(0,Math.min(1,(performance.now()-S1.at)/span));
+  const a=G.A&&G.A._net?G.A:{_net:true,fx:[],ev:[],st:{dmgB:[{},{}],dmgM:[{},{}],dmgU:[{},{}],spawn:[[0,0,0],[0,0,0]],built:[[],[]],deaths:[0,0]}};
+  if(a._seq!==d){a._seq=d;Object.assign(a,d.sc);
+    if(d.full||!a.grid||a.grid.length!==ROWS){a.grid=[];for(let r=0;r<ROWS;r++)a.grid.push(new Array(COLS).fill(null))}
+    for(const key of d.gone||[]){const r=Math.floor(key/64),c=key%64;if(a.grid[r])a.grid[r][c]=null}
+    for(const b of d.b)if(a.grid[b.r])a.grid[b.r][b.c]=b;
+    a.mainB=d.mb.map(m=>m?a.grid[m[0]][m[1]]:null);
+    const prev=new Map();for(const L of [a.units||[],a.shots||[],a.ships||[]])for(const o of L)prev.set(o._id,o);
+    const link=o=>{const q=prev.get(o._id);o._x0=q?q._x1??q.x:o.x;o._y0=q?q._y1??q.y:o.y;o._x1=o.x;o._y1=o.y;return o};
+    a.units=d.u.map(link);a.shots=d.sh.map(link);a.ships=d.s.map(o=>{link(o);o.hl=o.hlr?a.grid[o.hlr[0]][o.hlr[1]]:null;o.dcell=o.dc?{x:o.dc[0],y:o.dc[1]}:null;return o});
+    a.dia=d.dia;a.met=d.met;for(const f of d.fx)a.fx.push(f);a._T1=d.T;a._T0=(S0.d.T??d.T);
+    G.paused=!!d.paused}
+  for(const L of [a.units,a.shots,a.ships])for(const o of L){o.x=o._x0+(o._x1-o._x0)*k;o.y=o._y0+(o._y1-o._y0)*k}
+  a.T=a._T0+(a._T1-a._T0)*k;
+  a.fx=a.fx.filter(f=>a.T-f.t0<f.life);
+  G.A=a;A=a}
+oEl('oCreate').addEventListener('click',netCreate);
+oEl('oJoin').addEventListener('click',()=>netJoin());
+oEl('oJoinCode').addEventListener('keydown',e=>{if(e.key==='Enter')netJoin()});
+oEl('oClose').addEventListener('click',closeOnline);
+oEl('oServer').addEventListener('change',e=>{try{localStorage.setItem('deploy-server',e.target.value.trim())}catch(_){}});
+oEl('oShare').addEventListener('click',async()=>{const url=inviteLink(),txt='Play DEPLOY! with me – room '+NET.code;
+  try{if(navigator.share){await navigator.share({title:'DEPLOY!',text:txt,url});return}}catch(e){}
+  try{await navigator.clipboard.writeText(url);oStatus('Invite link copied')}catch(e){oStatus(url)}});
+{const r=new URLSearchParams(location.search).get('room');if(r)setTimeout(()=>openOnline(r),400)}
 function frame(now){
+  requestAnimationFrame(frame);try{frameBody(now)}catch(e){console.error(e)}}
+function frameBody(now){
   const dt=Math.min(.1,(now-last)/1000);last=now;G.time+=dt;const T=G.time;
   G.btns=[];
   updateTopTimer();
-  if(G.mode==='play'&&!G.paused&&!G.overlay&&!G.paramsOpen){acc+=dt*(G.watch?G.speed:1);while(acc>=DT){step();acc-=DT}updateWatchInfo()}else{acc=0;pressed=[];TOUCH.fireTap=TOUCH.deployTap=TOUCH.ptap=TOUCH.prel=TOUCH.plaser=false}
+  if(G.net==='guest'){if(G.mode==='play')netGuestFrame(dt)}
+  else if(G.mode==='play'&&!G.paused&&!G.overlay&&!G.paramsOpen){acc+=dt*(G.watch?G.speed:1);while(acc>=DT){step();acc-=DT}updateWatchInfo()}
+  else{acc=0;pressed=[];for(const t of TOUCHES)t.fireTap=t.deployTap=t.ptap=t.prel=t.plaser=false}
+  if(G.net==='host'&&G.mode==='play')netHostFrame(dt);
   if(G.curtainAnim){const c=G.curtainAnim;c.t+=dt/1.2;const k=Math.min(1,c.t),e=k<.5?2*k*k:1-(-2*k+2)**2/2;G.curtain=c.from+(c.to-c.from)*e;
     if(k>=1){G.curtainAnim=null;
       if(G.mode==='opening'){G.victory=-1;startGame()}
-      else if(G.mode==='closing'){G.mode='menu';G.A=null;G.watch=false;document.body.classList.remove('watching');PLAYING=false;G.portrait=false;G.two=false;document.body.classList.remove('playing','two','fingers');FINGERS=0;applyGrid();if(!SND.music&&!SND.want)music('MenuMusic',true)}}}
+      else if(G.mode==='closing'){if(G.net)netLeave(null);G.mode='menu';G.A=null;G.watch=false;document.body.classList.remove('watching');PLAYING=false;G.portrait=false;G.two=false;document.body.classList.remove('playing','two','fingers');FINGERS=0;applyGrid();if(!SND.music&&!SND.want)music('MenuMusic',true)}}}
   ctx.setTransform(S,0,0,S,0,0);
   ctx.clearRect(0,0,W,H);
-  if(G.A){A=G.A;drawArena(G.A.T)}else{ctx.fillStyle='#000';ctx.fillRect(0,0,W,H)}
+  if(G.A){A=G.A;if(G.net==='guest'){ctx.save();ctx.translate(W,H);ctx.rotate(Math.PI);drawArena(G.A.T);ctx.restore()}else drawArena(G.A.T)}else{ctx.fillStyle='#000';ctx.fillRect(0,0,W,H)}
   if(G.mode!=='play'){
     drawCurtains(G.curtain,T);
     ui(()=>{drawReactorButton(T,G.mode==='menu'?1:G.mode==='opening'?Math.max(0,1-G.curtain*3):(G.curtain<.05?1:0));
@@ -2509,7 +2654,6 @@ function frame(now){
     document.getElementById('bPause').textContent=G.paused?'RESUME':'PAUSE';
   }
   {const m=mU(),on=G.btns.some(b=>m.x>=b.x&&m.x<=b.x+b.w&&m.y>=b.y&&m.y<=b.y+b.h);if(!on)hoverId=null;cv.style.cursor=on?'pointer':'default'}
-  requestAnimationFrame(frame);
 }
 try{document.fonts.load('20px "Black Ops One"');document.fonts.load('700 14px Rajdhani')}catch(e){}
 requestAnimationFrame(frame);

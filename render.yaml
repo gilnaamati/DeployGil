@@ -1,10 +1,11 @@
-# Render blueprint: a free static site (no server, never sleeps). Render dashboard → New → Blueprint → pick this repo.
+# Render blueprint: Render dashboard -> New -> Blueprint -> pick this repo.
+# One free web service (Docker): it serves the game AND relays online matches (wss://<name>.onrender.com/ws).
+# The free plan sleeps after ~15 min without visitors; the first visit after that takes about a minute.
 services:
   - type: web
     name: deploygil
-    runtime: static
-    staticPublishPath: .
-    headers:
-      - path: /*
-        name: Cache-Control
-        value: no-cache
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health

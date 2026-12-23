@@ -54,6 +54,8 @@ body.touch.swap #left{grid-template-areas:"params pause" "deploy auto" "deploy f
 #rotate svg{width:90px;height:90px}
 /* portrait mode: stage on top, finger zone below */
 #pzone{display:none}
+body.portrait:not(.playing) #pzone{display:none!important}
+body.playing.desk:not(.mpause) #c,body.playing.desk:not(.mpause) #pzone{cursor:none}
 #watchBar{display:none;position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;gap:5px;align-items:center;justify-content:center;max-width:calc(100vw - 12px);box-sizing:border-box;
   background:rgba(10,13,18,.88);border:1px solid #e8b54a;border-radius:10px;padding:6px 8px;font:700 14px Rajdhani,sans-serif;color:#e8b54a;white-space:nowrap}
 body.watching #watchBar{display:flex}
@@ -244,6 +246,7 @@ const C={
   _v:6,   // settings version, used to update changed defaults in saved settings
   // trackpad control: the ship copies the thumb's movement, scaled so a small thumb slide moves one square
   track:{pxPerSquare:32,dead:8,hyst:.15,maxSpeed:1500},
+  mouse:{sens:1},   // desktop: ship movement per mouse movement (1 = one square per 32 px)
   port:{ctrl:'trackpad',cols:10,hud:30,finger:.2,finger2:.16,deployTime:.8,tapDeploy:false,tapMax:.28,tapSlop:12,fireOn:'release',top:46},
   snd:{master:.5,music:.8,sfx:1,mute:false},
   ai:{EASY:  {replan:1.1,err:48,move:.5, deployDelay:4,  buildGap:9,  laser:0,dodge:0,  align:24,smart:0,fireP:.4,react:.4},
@@ -267,6 +270,7 @@ try{const sv=JSON.parse(localStorage.getItem('deploy-params')||'{}');mergeP(C,sv
   if(!(sv._v>=3)){C.port.deployTime=DEF.port.deployTime;C.move.snap=DEF.move.snap}
   if(!(sv._v>=4)){C.port.deployTime=DEF.port.deployTime}
   if(!(sv._v>=5))rangesToSquares(C);
+  if(!C.mouse)C.mouse={sens:1};
   if(!(sv._v>=6)){if(C.port.cols===8)C.port.cols=10;if(C.port.finger2==null)C.port.finger2=DEF.port.finger2}
   C._v=DEF._v}catch(e){}
 let saveT=0;function saveParams(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('deploy-params',JSON.stringify(C))}catch(e){}},250)}
@@ -398,11 +402,14 @@ const isTouch=()=>document.body.classList.contains('touch');
 const isPortraitLayout=()=>document.body.classList.contains('portrait');
 const screenPortrait=()=>innerHeight>innerWidth;
 // share of the screen height for finger zones: one zone, or two (one per player) in a 2-player portrait match
-const fingerShare=()=>document.body.classList.contains('two')?2*C.port.finger2:C.port.finger;
+let STARTING=false;
+const fingerShare=()=>!PLAYING&&!STARTING?0:document.body.classList.contains('two')?2*C.port.finger2:isTouch()?C.port.finger:C.port.finger*.6;
+// board width: the whole width on a phone; on a wide (desktop) window a phone-like upright strip
+const boardW=()=>{const {aw,ah}=availBox();return isTouch()?aw:Math.min(aw,Math.round(ah*.62))};
 function availBox(){const cs=getComputedStyle(app);return{aw:app.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),ah:app.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom)}}
 function fit(){
   const {aw,ah}=availBox();let w,h;
-  if(isPortraitLayout()){w=aw;h=w*H/W;const maxH=(ah-C.port.top)*(1-fingerShare());if(h>maxH){h=maxH;w=h*W/H}}
+  if(isPortraitLayout()){w=boardW();h=w*H/W;const maxH=(ah-C.port.top)*(1-fingerShare());if(h>maxH){h=maxH;w=h*W/H}}
   else{const t=isTouch(),side=t?Math.max(150,Math.min(240,aw*.19)):0;
     w=Math.max(160,Math.min(aw-2*side,ah*W/H));h=w*H/W;
     if(t)document.documentElement.style.setProperty('--pw',Math.round((aw-w)/2)+'px')}
@@ -412,11 +419,11 @@ function fit(){
 // The grid decides the stage: every square is SQ logical px, so fewer squares = bigger squares on screen.
 // Portrait (touch, held upright when the game starts): 8 columns and as many rows as fit above the finger zone.
 function applyGrid(){
-  const por=PLAYING?PORTRAIT_GAME:isTouch();   // phones and tablets always use the portrait layout
+  const por=true;   // one layout everywhere (phone, tablet and desktop): the board stands upright
   document.body.classList.toggle('portrait',por);
   if(!PLAYING){
     if(por){COLS=Math.round(C.port.cols);F=Math.round(C.port.hud);
-      const {aw,ah}=availBox(),sc=aw/(COLS*SQ);ROWS=Math.max(7,Math.min(40,Math.floor(((ah-C.port.top)*(1-fingerShare())/sc-2*F)/SQ)));
+      const {ah}=availBox(),aw=boardW(),sc=aw/(COLS*SQ);ROWS=Math.max(7,Math.min(40,Math.floor(((ah-C.port.top)*(1-fingerShare())/sc-2*F)/SQ)));
       document.documentElement.style.setProperty('--ptop',C.port.top+'px')}
     else{COLS=Math.round(C.grid.cols);ROWS=Math.round(C.grid.rows);F=Math.round(C.grid.hud)}
   }
@@ -485,7 +492,21 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&G.mode==='
 let mouse={x:-1,y:-1},hoverId=null;
 function toStage(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
 cv.addEventListener('pointermove',e=>{mouse=toStage(e)});
+// ----- Desktop: the ship follows the mouse (hidden while playing); left click deploys, then fires the laser; right click pauses -----
+const deskPlay=()=>!isTouch()&&G.mode==='play'&&!G.overlay&&!G.paramsOpen;
+const myShip=()=>G.A&&G.A.ships[G.net==='guest'?0:1];
+window.addEventListener('mousemove',e=>{if(!deskPlay()||G.paused)return;
+  const k=SQ/Math.max(1,C.track.pxPerSquare)*C.mouse.sens;TOUCH.tdx+=e.movementX*k;TOUCH.tdy+=e.movementY*k;TOUCH.joyId='mouse';TOUCH.tLast=performance.now()});
+window.addEventListener('contextmenu',e=>{if(G.mode==='play'||G.mode==='menu')e.preventDefault()});
+window.addEventListener('mousedown',e=>{if(e.button===2&&deskPlay()&&!G.paused){pauseGame();try{document.exitPointerLock()}catch(_){}}});
+function deskClick(e){   // left click while playing (true = handled)
+  if(!deskPlay()||e.button!==0)return false;
+  if(G.paused){const m=toStage(e),x=(m.x-uiX)/uiK,y=(m.y-uiY)/uiK;if(G.btns.some(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h))return false;resumeGame();lockMouse();return true}
+  const s=myShip();if(s&&!s.isDeployed)TOUCH.ptap=true;else TOUCH.plaser=true;lockMouse();return true}
+function lockMouse(){try{if(document.pointerLockElement!==cv&&cv.requestPointerLock){const r=cv.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}}catch(_){}}
+document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&deskPlay()&&!G.paused)pauseGame()});   // Esc releases the mouse: pause
 cv.addEventListener('pointerdown',e=>{audioInit();cv.focus();mouse=toStage(e);
+  if(e.pointerType==='mouse'&&deskClick(e))return;
   if(e.pointerType==='touch'&&G.mode==='play'&&!G.paused&&!G.overlay&&(G.portrait||mouse.x>W*.55)){joyStart(e);return}
   onClick(mouse.x,mouse.y)});
 // ----- Touch controls: joystick on the right, FIRE + DEPLOY on the left -----
@@ -502,7 +523,7 @@ document.addEventListener('touchmove',e=>{if(G.paramsOpen)return;if(e.target.clo
 const rightPad=document.getElementById('right'),joyHome=document.getElementById('joyHome'),joyBase=document.getElementById('joyBase'),joyKnob=document.getElementById('joyKnob');
 const J={ox:0,oy:0,sx:0,sy:0,t0:0,moved:false,lx:0,ly:0},J0={ox:0,oy:0,sx:0,sy:0,t0:0,moved:false,lx:0,ly:0},JS=[J0,J];
 const joyBase2=document.getElementById('joyBase2');
-const trackActive=()=>isTouch()&&(G.portrait?C.port.ctrl==='trackpad':C.joy.mode==='trackpad');
+const trackActive=()=>G.portrait?(!isTouch()||C.port.ctrl==='trackpad'):isTouch()&&C.joy.mode==='trackpad';
 function joyVec(dx,dy){
   const P=C.joy,d=Math.hypot(dx,dy);
   if(d<=P.dead)return[0,0];
@@ -543,12 +564,13 @@ function joyEnd(e){const pi=e.pointerId===TOUCHES[1].joyId?1:e.pointerId===TOUCH
   TOUCH.jx=TOUCH.jy=0;joyBase.style.display='none';joyKnob.style.transform=''}
 rightPad.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;joyStart(e)});
 const pzone=document.getElementById('pzone'),pHint=document.getElementById('pHint'),pLaser=document.getElementById('pLaser'),rotEl=document.getElementById('rotate');
-pzone.addEventListener('pointerdown',e=>{if(e.target.closest('button,#pLaser'))return;if(G.mode==='play'&&!G.paused&&!G.overlay)joyStart(e)});
+pzone.addEventListener('mousedown',e=>{if(deskClick(e))e.preventDefault()});
+pzone.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||e.target.closest('button,#pLaser'))return;if(G.mode==='play'&&!G.paused&&!G.overlay)joyStart(e)});
 pLaser.addEventListener('pointerdown',e=>{audioInit();e.preventDefault();TOUCH.plaser=true;pLaser.classList.add('on');setTimeout(()=>pLaser.classList.remove('on'),120)});
 document.getElementById('pPause').addEventListener('click',()=>{if(FINGERS>0)return;audioInit();if(G.mode==='play')G.paused?resumeGame():pauseGame()});
 document.getElementById('pParams').addEventListener('click',()=>{if(FINGERS>0)return;audioInit();openParams()});
 window.addEventListener('pointermove',e=>{if(e.pointerId===TOUCH.joyId)joyUpdate(e.clientX,e.clientY,1);else if(e.pointerId===TOUCH0.joyId)joyUpdate(e.clientX,e.clientY,0)});
-document.getElementById('pzone2').addEventListener('pointerdown',e=>{if(G.mode==='play'&&!G.paused&&!G.overlay)joyStart(e,0)});
+document.getElementById('pzone2').addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'&&G.mode==='play'&&!G.paused&&!G.overlay)joyStart(e,0)});
 for(const ev of ['pointerup','pointercancel'])window.addEventListener(ev,joyEnd);
 function holdButton(el,key){
   let id=null;
@@ -621,16 +643,16 @@ function startFromMenu(){
   if(G.mode!=='menu')return;
   sfx('MenuClick');sfx('MenuOpen');G.mode='opening';G.curtainAnim={from:0,to:1,t:0};
 }
-function pauseGame(){if(G.mode!=='play'||G.paused)return;if(G.net==='guest'){netSend({k:'pause',on:true});return}G.paused=true}
-function resumeGame(){if(isTouch()&&!screenPortrait())return;if(G.net==='guest'){netSend({k:'pause',on:false});return}G.paused=false;held.clear();for(const t of TOUCHES)t.fireTap=t.deployTap=t.ptap=t.prel=t.plaser=false}
+function pauseGame(){if(G.mode!=='play'||G.paused)return;document.body.classList.add('mpause');if(G.net==='guest'){netSend({k:'pause',on:true});return}G.paused=true}
+function resumeGame(){if(isTouch()&&!screenPortrait())return;document.body.classList.remove('mpause');if(G.net==='guest'){netSend({k:'pause',on:false});return}G.paused=false;held.clear();for(const t of TOUCHES)t.fireTap=t.deployTap=t.ptap=t.prel=t.plaser=false}
 function startGame(){
   stopMusic();
-  G.portrait=isTouch();PORTRAIT_GAME=G.portrait;
+  G.portrait=true;PORTRAIT_GAME=true;if(!isTouch()&&!G.net)G.vsCPU=true;   // two players on one desktop: not for now
   if(G.net)G.portrait=PORTRAIT_GAME=true;
   G.two=G.portrait&&!G.vsCPU&&!G.watch&&!G.net;document.body.classList.toggle('two',G.two);
-  if(G.net==='guest'){[ROWS,COLS,F]=NET.grid;document.body.classList.add('portrait');PLAYING=true;applyGrid()}else{PLAYING=false;applyGrid();PLAYING=true}
+  if(G.net==='guest'){[ROWS,COLS,F]=NET.grid;document.body.classList.add('portrait');PLAYING=true;applyGrid()}else{PLAYING=false;STARTING=true;applyGrid();STARTING=false;PLAYING=true}
   if(G.net==='host')netSend({k:'init',C:JSON.parse(JSON.stringify(C)),rows:ROWS,cols:COLS,f:F});document.body.classList.add('playing');document.body.classList.toggle('tapdeploy',!!C.port.tapDeploy);
-  G.A=newArena();A=G.A;G.mode='play';G.paused=false;G.curtain=1;
+  G.A=newArena();A=G.A;G.mode='play';G.paused=false;G.curtain=1;document.body.classList.toggle('desk',!isTouch());document.body.classList.remove('mpause');HINT.reset();
   if(G.watch){G.ai=newAI(0,G.diff);G.ais=[G.ai,newAI(1,G.diff)];G.lastVsCPU=true;document.body.classList.add('watching');setSpeed(G.speed||1)}
   else if(G.net){G.ai=null;G.ais=[null,null];G.lastVsCPU=false}
   else{G.ai=G.vsCPU?newAI(0,G.diff):null;if(G.ai){G.ai.wait=true;if(G.diff!=='EASY'&&AIK.learn)aiLearnInit(G.ai)}G.ais=[G.ai,null];G.lastVsCPU=G.vsCPU}
@@ -1023,7 +1045,7 @@ function portraitShip(s,c,human){
     else if(P.fireOn!=='release')fireSpecial(s);}
   if(human&&TOUCH.prel){TOUCH.prel=false;if(s.isDeployed&&!P.tapDeploy&&(s.energy||0)>=C.hits.small)fireSpecial(s)}
   if(human&&TOUCH.plaser){TOUCH.plaser=false;fireSpecial(s)}
-  shipShoot(s);                                            // always firing
+  if(!holdMatch())shipShoot(s);                            // always firing (once the match has started)
   if(s.isDeployed&&!P.tapDeploy&&s.active){               // hover: the white circle fills, then it builds
     const b=deployableAt(s,true);
     if(b){if(s.dcell!==b){s.dcell=b;s.dT=A.T}else if(A.T-s.dT>=P.deployTime){deployBuilding(b,s);s.dcell=null}}
@@ -1509,8 +1531,8 @@ function updateAid(){if(!(C.aid>0)||A.ending)return;for(const p of [0,1]){const 
   if(!b||A.virt[p]>=C.cost){A.aidF[p]=0;continue}A.aidF[p]=(A.aidF[p]||0)+C.aid*DT;
   if(A.aidF[p]>=1){A.aidF[p]-=1;addSmallDiamonds(p,b.x+SQ/2,b.y+SQ/2,1)}}}
 function updateMeltdown(){
-  const O=C.overload;if(O.at>0&&!A.over&&!A.melt&&A.T>=O.at&&!A.ending){A.over=A.T;A.banner={t:A.T,txt:'OVERLOAD',sub:'Reactors take ×'+O.mult+' damage',c:'#ff9a3a'};sfx('MainBuildingHit',1)}
-  const M=C.meltdown;if(!(M.at>0)||A.T<M.at||A.ending)return;
+  const O=C.overload;if(O.at>0&&!A.over&&!A.melt&&gameT()>=O.at&&!A.ending){A.over=A.T;A.banner={t:A.T,txt:'OVERLOAD',sub:'Reactors take ×'+O.mult+' damage',c:'#ff9a3a'};sfx('MainBuildingHit',1)}
+  const M=C.meltdown;if(!(M.at>0)||gameT()<M.at||A.ending)return;
   if(!A.melt){A.melt=A.T;if(C.overload.at>0&&!A.over)A.over=A.T;A.banner={t:A.T,txt:'MELTDOWN',sub:'Both reactors are failing'};sfx('MainBuildingExplode',.6)}
   const d=M.rate*DT;
   const dead=[];
@@ -1593,25 +1615,31 @@ function knock(o){if(!o.kx&&!o.ky)return;
 function spark(x,y,p){for(let i=0;i<4;i++){const a=rnd()*6.28,v=60+rnd()*80;A.fx.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t0:A.T,life:.2+rnd()*.15,sz:1.5,col:TEAM[p].g})}}
 
 // ----- Main simulation step (30 Hz, like the original) -----
+// two humans (one phone or online): the match only starts once both reactors are down
+const holdMatch=()=>(G.two||!!G.net)&&!(A.mainB[0]&&A.mainB[1]);
+const gameT=()=>A.T-(A.T0||0);   // match clock (starts when the match really starts)
 function step(){
-  if(A&&A.aidF){updateAid();updateCoreRate();updateBoost()}
-  A=G.A;A.T+=DT;const T=A.T;
+  A=G.A;const hold=holdMatch();
+  if(A.aidF&&!hold){updateAid();updateCoreRate();updateBoost()}
+  A.T+=DT;const T=A.T;if(hold)A.T0=T;
   trackProf();
   const due=A.ev.filter(e=>e.t<=T);A.ev=A.ev.filter(e=>e.t>T);for(const e of due)e.f();
-  if(A.countdown){A.count-=DT;if(A.count<=0){A.countdown=false;mustDeploy()}}
-  for(const p of [0,1]){const m=drainMult(A.lv[p]||0)/udProd(p);   // power drain slows your own factories; being the underdog speeds them up
+  if(A.countdown&&!(G.two||G.net)){A.count-=DT;if(A.count<=0){A.countdown=false;mustDeploy()}}   // no deploy timer between two humans
+  if(A.countdown&&(G.two||G.net)&&A.mainB[0]&&A.mainB[1])A.countdown=false;
+  if(!hold)for(const p of [0,1]){const m=drainMult(A.lv[p]||0)/udProd(p);   // power drain slows your own factories; being the underdog speeds them up
     if(T>=A.nextL[p]){produce(LIGHT,p);A.nextL[p]=T+C.lightInterval*m/pace()}
     if(T>=A.nextH[p]){produce(HEAVY,p);A.nextH[p]=T+C.heavyInterval*m/pace()}}
   for(const s of A.ships){updateShip(s);if(s.active)knock(s)}
+  if(hold){A.nextL=A.nextL.map(()=>T+C.lightInterval/pace());A.nextH=A.nextH.map(()=>T+C.heavyInterval/pace())}
   for(const u of A.units)if(!u.remove){updateUnit(u);knock(u)}
-  for(const row of A.grid)for(const b of row)if(b)updateBuilding(b);
+  if(!hold)for(const row of A.grid)for(const b of row)if(b)updateBuilding(b);
   for(const sh of A.shots){
     sh.x+=sh.vx*DT;sh.y+=sh.vy*DT;
     if((sh.x-sh.sx)**2+(sh.y-sh.sy)**2>sh.range*sh.range||sh.x<0||sh.x>W||sh.y<0||sh.y>H)sh.remove=true;
   }
   collide();
   if(T>=A.leadT){A.leadT=T+.25;updateLead()}
-  updateMeteors();updateMeltdown();
+  if(!hold){updateMeteors();updateMeltdown()}
   A.shots=A.shots.filter(s=>!s.remove);A.units=A.units.filter(u=>!u.remove);
   for(const d of A.dia)if(d.done<0&&T>=d.t0+d.dur){d.done=T;addDiamond(d.p)}
   A.dia=A.dia.filter(d=>d.done<0||T-d.done<.5);
@@ -1978,6 +2006,36 @@ function drawDiamonds(T){
   noGlow();
 }
 // bars face their player: 2 players on one phone -> the top (blue) bar is turned round; online guest (whole view turned) -> both
+// ----- on-board hints for each player on this device (turned to face the top player) -----
+const HINT={start:[null,null],moved:[false,false],lz:[{t:-99},{t:-99}],
+  reset(){this.start=[null,null];this.moved=[false,false];this.lz=[{t:-99,used:false,full:false},{t:-99,used:false,full:false}]}};
+function localHuman(p){if(G.watch)return false;if(G.net==='host')return p===1;if(G.net==='guest')return p===0;if(G.two)return true;return p===1&&!(G.ais&&G.ais[1])}
+function hintBox(p,cy,lines,col,alpha){   // text box centred on the board at height cy; the top player's box is turned round
+  const cx=W/2;ctx.save();ctx.translate(cx,cy);if(p===0)ctx.rotate(Math.PI);ctx.globalAlpha=alpha;
+  ctx.font='700 17px Rajdhani,sans-serif';const w=Math.max(...lines.map(l=>ctx.measureText(l).width))+28,h=lines.length*21+14;
+  ctx.fillStyle='rgba(0,0,0,.72)';rr(-w/2,-h/2,w,h,9);ctx.fill();ctx.strokeStyle=col;ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';lines.forEach((l,i)=>{ctx.fillStyle=i===lines.length-1?col:'#fff';ctx.fillText(l,0,-h/2+17+i*21)});
+  ctx.restore();ctx.textBaseline='alphabetic'}
+function drawHints(T){if(!A||A.ending)return;const dk=!isTouch();
+  for(const p of [0,1]){if(!localHuman(p))continue;const s=A.ships[p],t=TEAM[p];if(!s)continue;
+    // before deploying: how to move, then how to deploy (over the player's reactor zone)
+    if(!A.mainB[p]&&!s.isDeployed&&!s.dead){
+      if(!HINT.start[p]&&s.active)HINT.start[p]={x:s.x,y:s.y};
+      const st=HINT.start[p];if(st&&Math.hypot(s.x-st.x,s.y-st.y)>SQ*1.2)HINT.moved[p]=true;
+      const z=coreRows(),cy=p===1?F+(ROWS-z/2-.5)*SQ:F+(z/2+.5)*SQ;
+      const L=HINT.moved[p]?['CHOOSE A SPOT AND',dk?'CLICK TO DEPLOY!':'TAP ONCE TO DEPLOY!']
+        :dk?['MOVE THE MOUSE','TO FLY YOUR SHIP']:['HOLD AND DRAG IN THE BOTTOM AREA','TO MOVE YOUR SHIP'];
+      hintBox(p,cy,L,t.l,.92+.08*Math.sin(T*4))}
+    // mega laser charged: flash 3 times; until it has been used once, again every 5 s
+    const H=HINT.lz[p],full=s.isDeployed&&!s.dead&&(s.energy||0)>=C.hits.big;
+    if(full&&!H.full){H.full=true;H.t=A.T;H.first=!H.used}
+    if(!full&&H.full){H.full=false;H.used=true}
+    if(full&&H.first&&A.T-H.t>1.8+5)H.t=A.T;
+    const d=A.T-H.t;
+    if(full&&d>=0&&d<1.8&&Math.floor(d/.3)%2===0){const cy=p===1?H_Y1():F+26;
+      hintBox(p,cy,H.first?['LASER FULLY CHARGED',dk?'CLICK TO USE':'LIFT FINGER TO USE']:['LASER FULLY CHARGED'],'#ff6a5a',1)}
+  }}
+const H_Y1=()=>H-F-(isTouch()?34:30);
 function drawBarO(p,T){const turn=(G.two&&p===0)||(G.net==='guest');if(!turn)return drawBar(p,T);
   const cy=p===0?F/2:H-F/2;ctx.save();ctx.translate(W/2,cy);ctx.rotate(Math.PI);ctx.translate(-W/2,-cy);drawBar(p,T);ctx.restore()}
 // draw something the right way up for the online guest (their whole view is turned 180 degrees)
@@ -2039,11 +2097,11 @@ function drawCountdown(T){
   upright(W/2,G.lastVsCPU?F+(H-2*F)*.28:H/2,()=>{
   ctx.save();ctx.translate(W/2,G.lastVsCPU?F+(H-2*F)*.28:H/2);ctx.scale(k,k);ctx.globalAlpha=.92;
   ctx.fillStyle='rgba(0,0,0,.55)';rr(-180,-58,360,116,10);ctx.fill();ctx.strokeStyle='#e8b54a';ctx.lineWidth=2;ctx.stroke();
-  ctx.textAlign='center';ctx.fillStyle='#e8b54a';ctx.font='20px "Black Ops One",sans-serif';ctx.fillText('DEPLOY YOUR REACTOR',0,-26);
-  ctx.font='54px "Black Ops One",sans-serif';ctx.fillStyle=n<=5&&Math.sin(T*12)>0?'#ff5040':'#fff';ctx.fillText(String(n),0,34);
+  ctx.textAlign='center';ctx.fillStyle='#e8b54a';ctx.font='20px "Black Ops One",sans-serif';ctx.fillText(G.two||G.net?'DEPLOY YOUR REACTORS':'DEPLOY YOUR REACTOR',0,-26);
+  ctx.font='54px "Black Ops One",sans-serif';ctx.fillStyle=n<=5&&Math.sin(T*12)>0?'#ff5040':'#fff';if(G.two||G.net){ctx.font='600 16px Rajdhani,sans-serif';ctx.fillStyle='#fff';ctx.fillText('The match starts when both are down',0,22)}else ctx.fillText(String(n),0,34);
   ctx.font='600 13px Rajdhani,sans-serif';ctx.fillStyle='#9ab';
-  const st=G.lastVsCPU?[A.mainB[0]?'CPU ready':'CPU waits for you',A.mainB[1]?'YOU ready':'YOU: fly into your zone, '+(G.portrait?'tap the screen':isTouch()?'tap DEPLOY':'press 1 or L')]
-    :[0,1].map(p=>A.mainB[p]?TEAM[p].n+' ready':TEAM[p].n+': '+(G.two||G.net?'tap your side':isTouch()&&p===1?'tap DEPLOY':'press '+(p?'L':'1')));ctx.fillText(st.join('   ·   '),0,52);
+  const st=G.lastVsCPU?[A.mainB[0]?'CPU ready':'CPU waits for you',A.mainB[1]?'YOU ready':'YOU: fly into your zone, '+(isTouch()?'tap the screen':'click')]
+    :[0,1].map(p=>A.mainB[p]?TEAM[p].n+' ready':TEAM[p].n+': '+(G.two?'tap your side':G.net?'deploy':isTouch()&&p===1?'tap DEPLOY':'press '+(p?'L':'1')));ctx.fillText(st.join('   ·   '),0,52);
   ctx.restore();});
 }
 function drawArena(T){
@@ -2060,6 +2118,7 @@ function drawArena(T){
   for(const p of [0,1]){const q=(A.T-A.bflash[p])/.3;if(q>=0&&q<1){ctx.fillStyle=`rgba(255,30,30,${.5*(1-q)})`;
     for(const row of A.grid)for(const b of row)if(b&&b.p===p&&!b.removed&&b.state!==PRE)ctx.fillRect(b.x+3,b.y+3,SQ-6,SQ-6)}}
   drawFx(T);
+  drawHints(T);
   ctx.restore();
   drawFrames(T);
   drawBarO(0,T);drawBarO(1,T);
@@ -2069,7 +2128,7 @@ function drawArena(T){
 
 // match clock: counts down to the meltdown, then up again as negative time; label + colour by phase
 function clockState(){
-  const M=C.meltdown;if(!(M.at>0)||!A)return null;const t=M.at-A.T,neg=t<0,a=Math.abs(t),mm=Math.floor(a/60),ss=Math.floor(a%60);
+  const M=C.meltdown;if(!(M.at>0)||!A)return null;const t=M.at-gameT(),neg=t<0,a=Math.abs(t),mm=Math.floor(a/60),ss=Math.floor(a%60);
   const txt=(neg?'-':'')+mm+':'+String(ss).padStart(2,'0');
   if(A.melt)return{txt,label:'MELTDOWN',col:'#ff4a3a',pulse:true};
   if(A.over)return{txt,label:'OVERLOAD',col:'#ff4a3a',pulse:false};
@@ -2141,8 +2200,9 @@ function drawReactorButton(T,scale){
 }
 function drawMenuUIP(){
   const cx=UIW/2,y0=UIH*.43+92;
-  button('m1',12,y0,204,52,'VS COMPUTER',()=>{G.vsCPU=true;saveSet()},G.vsCPU);
-  button('m2',224,y0,204,52,'2 PLAYERS',()=>{G.vsCPU=false;saveSet()},!G.vsCPU);
+  if(!isTouch())G.vsCPU=true;
+  button('m1',12,y0,isTouch()?204:416,52,'VS COMPUTER',()=>{G.vsCPU=true;saveSet()},G.vsCPU);
+  if(isTouch())button('m2',224,y0,204,52,'2 PLAYERS',()=>{G.vsCPU=false;saveSet()},!G.vsCPU);
   if(G.vsCPU)['EASY','NORMAL','HARD'].forEach((d,i)=>button('d'+i,12+i*142,y0+58,134,52,d,()=>{G.diff=d;saveSet()},G.diff===d));
   else{ctx.fillStyle='#cfd8e0';ctx.textAlign='center';ctx.font='600 16px Rajdhani,sans-serif';ctx.fillText('Phone flat between you:',cx,y0+80);ctx.fillText('BLUE plays from the top, RED from the bottom',cx,y0+100)}
   button('help',12,y0+116,204,52,'HELP',()=>showPages(['help1','help2','help3']));
@@ -2152,7 +2212,6 @@ function drawMenuUIP(){
   button('online',12,y0+232,204,52,'PLAY ONLINE',openOnline);
   button('watch',224,y0+232,204,52,'WATCH CPU',startWatch);
   ctx.fillStyle='#e8b54a';ctx.textAlign='center';ctx.font='700 18px Rajdhani,sans-serif';
-  ctx.fillText(G.vsCPU?'PORTRAIT MODE · VS COMPUTER':'PORTRAIT MODE · 2 PLAYERS, ONE PHONE',cx,y0+306);
 }
 function drawMenuUI(T){
   if(isPortraitLayout())return drawMenuUIP();
@@ -2326,6 +2385,7 @@ const TABS=[
  {id:'portrait',name:'Portrait mode',items:[
   {note:'Hold your phone upright when you start a game to play with one finger: drag to move, tap to act. Your ship fires on its own, and every hit charges the laser.'},
   {k:'port.ctrl',l:'Movement control',t:'sel',o:[['trackpad','Trackpad – the ship copies your thumb movement'],['joystick','Joystick (uses the Controls tab settings)']]},
+  {k:'mouse.sens',l:'Mouse sensitivity (desktop)',u:'×',min:.2,max:4,st:.05,h:'How far the ship moves for a given mouse movement.'},
   {k:'port.deployTime',l:'Hover time to build',u:'s',min:.3,max:8,st:.1,h:'How long the white circle takes to fill while you hover a blueprint or one of your buildings.'},
   {k:'port.fireOn',l:'Fire a charged laser by',t:'sel',o:[['release','Lifting your finger'],['tap','Tapping']]},
   {k:'port.tapDeploy',l:'Build with a tap instead',t:'bool',h:'Tap on a blueprint to build; the laser gets its own button.'},
@@ -2490,12 +2550,13 @@ function updateOrientation(){
 let pzKey='';
 function updatePZone(){
   let key,html,ready=false;
-  if(G.mode!=='play')html=key='<b>PORTRAIT MODE</b>One finger: drag to move, tap to act';
+  const dk=!isTouch();
+  if(G.mode!=='play')html=key='';
   else{const s=G.A.ships[G.net==='guest'?0:1],e=s.energy||0,P=C.port;ready=e>=C.hits.small;
-    if(!s.isDeployed)html='<b>TAP TO DEPLOY</b>Fly to a spot, then tap anywhere';
+    if(!s.isDeployed)html=dk?'<b>CLICK TO DEPLOY</b>Move the mouse to fly to a spot, then click':'<b>TAP TO DEPLOY</b>Fly to a spot, then tap anywhere';
     else if(P.tapDeploy)html=`<b>${G.paused?'PAUSED':'DRAG TO MOVE'}</b>Tap on a blueprint to build`;
-    else if(ready)html=`<b>${P.fireOn==='release'?'LIFT FINGER':'TAP'}: ${e>=C.hits.big?'MEGA LASER':'LASER'}</b>${Math.floor(e)} / ${C.hits.big} hits`;
-    else html=`<b>${G.paused?'PAUSED':(G.two?'RED · ':'')+'DRAG TO MOVE'}</b>Hover a blueprint to build · ${Math.floor(e)} / ${C.hits.small} hits for laser`;
+    else if(ready)html=`<b>${dk?'CLICK':P.fireOn==='release'?'LIFT FINGER':'TAP'}: ${e>=C.hits.big?'MEGA LASER':'LASER'}</b>${Math.floor(e)} / ${C.hits.big} hits`;
+    else html=`<b>${G.paused?(dk?'PAUSED · CLICK TO PLAY':'PAUSED'):(G.two?'RED · ':'')+(dk?'MOVE THE MOUSE':'DRAG TO MOVE')}</b>Hover a blueprint to build · ${Math.floor(e)} / ${C.hits.small} hits for laser${dk?' · right click pauses':''}`;
     key=html+ready;
     pLaser.style.setProperty('--cp',Math.min(100,e/C.hits.big*100)+'%');pLaser.classList.toggle('blink',!!lzFlash(s));
     const lk=e>=C.hits.big?'MEGA':e>=C.hits.small?'LASER!':'LASER';
@@ -2618,7 +2679,7 @@ oEl('oServer').addEventListener('change',e=>{try{localStorage.setItem('deploy-se
 oEl('oShare').addEventListener('click',async()=>{const url=inviteLink(),txt='Play DEPLOY! with me – room '+NET.code;
   try{if(navigator.share){await navigator.share({title:'DEPLOY!',text:txt,url});return}}catch(e){}
   try{await navigator.clipboard.writeText(url);oStatus('Invite link copied')}catch(e){oStatus(url)}});
-{const r=new URLSearchParams(location.search).get('room');if(r)setTimeout(()=>openOnline(r),400)}
+try{const r=new URLSearchParams(location.search).get('room');if(r)setTimeout(()=>openOnline(r),400)}catch(e){}
 function frame(now){
   requestAnimationFrame(frame);try{frameBody(now)}catch(e){console.error(e)}}
 function frameBody(now){
@@ -2632,7 +2693,7 @@ function frameBody(now){
   if(G.curtainAnim){const c=G.curtainAnim;c.t+=dt/1.2;const k=Math.min(1,c.t),e=k<.5?2*k*k:1-(-2*k+2)**2/2;G.curtain=c.from+(c.to-c.from)*e;
     if(k>=1){G.curtainAnim=null;
       if(G.mode==='opening'){G.victory=-1;startGame()}
-      else if(G.mode==='closing'){if(G.net)netLeave(null);G.mode='menu';G.A=null;G.watch=false;document.body.classList.remove('watching');PLAYING=false;G.portrait=false;G.two=false;document.body.classList.remove('playing','two','fingers');FINGERS=0;applyGrid();if(!SND.music&&!SND.want)music('MenuMusic',true)}}}
+      else if(G.mode==='closing'){if(G.net)netLeave(null);G.mode='menu';G.A=null;G.watch=false;document.body.classList.remove('watching');PLAYING=false;G.two=false;document.body.classList.remove('playing','two','fingers');FINGERS=0;applyGrid();if(!SND.music&&!SND.want)music('MenuMusic',true)}}}
   ctx.setTransform(S,0,0,S,0,0);
   ctx.clearRect(0,0,W,H);
   if(G.A){A=G.A;if(G.net==='guest'){ctx.save();ctx.translate(W,H);ctx.rotate(Math.PI);drawArena(G.A.T);ctx.restore()}else drawArena(G.A.T)}else{ctx.fillStyle='#000';ctx.fillRect(0,0,W,H)}

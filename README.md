@@ -3,9 +3,10 @@
 Browser rebuild of **DEPLOY!**, a 2-player Flash base-building game: place your reactor, build turrets and
 light/heavy ship factories from blueprints, and fly your mothership to defend, attack, ram or laser the enemy.
 
-- **Phone, portrait:** one finger. Drag to move, hover a blueprint to build, lift your finger to fire a charged laser.
-  Play the computer, **2 players on one phone** (a finger zone at each end), or **online** on two phones.
-- **Desktop:** 2 players on one keyboard (WASD / arrows), or against the computer (Easy / Normal / Hard).
+- **Phone:** one finger. Drag in the bottom area to move, tap once to deploy, hover a blueprint to build, lift your
+  finger to fire a charged laser. Play the computer, **2 players on one phone** (a finger zone at each end), or **online**.
+- **Desktop:** the same game; the ship follows the mouse (cursor hidden). Left click deploys, then fires the laser;
+  right click pauses (left click resumes). Against the computer or online (desktop vs phone works).
 - **Watch CPU vs CPU** at ×1–×5 from the main menu.
 
 Everything is one file (`index.html`) plus the original images and sounds — no build step. Online play needs the small

@@ -303,7 +303,7 @@ const BAL_TUNED=withBal({
   heavy:[{hp:750,uHp:750,dmg:80,range:3.5},{hp:975,uHp:950,dmg:115,range:4.2},{hp:1240,uHp:1200,dmg:150,range:4.7}],
   coreZone:.5,coreTurret:.5,ai:{EASY:{buildGap:12,fireP:.3}},
   meteor:{every:35,spread:12,count:6,life:20,first:35}});   // v2: answers to the turret rush (reactor in your own half, turrets only half-hurt reactors)
-const TUNED_V=22;
+const TUNED_V=23;
 // light ships fire like machine guns: aimed, fast, slightly spread, short range. Per level: half the range and half the
 // damage per second of the heavy ship of the same level (never less than 15% above the level below).
 function mgun(v){const WT=[.1,.09,.08];let prev=0;
@@ -339,7 +339,10 @@ const BAL_DEF3=(()=>{const v=clone(BAL_DEF);for(const t of ['turret','light','he
 const BAL_ECO=(()=>{const v=clone(BAL_DEF3);v.cost=10;v.maxDiamonds=80;v.initialScore=40;v.aid=0;v.genOn=true;v.boost={on:true,after:2,hold:2};
   // tuned 22 Dec 2026 by self-play (random search + round robins of 26 computer styles)
   deepSet(v,{"lightInterval":4.65,"heavyInterval":9.82,"gen":[{"rate":0.35},{"rate":0.45},{"rate":0.55}],"coreRate":0.472,"turret":[{"dmg":200,"score":0.342,"hp":2080},{"score":0.439,"dmg":306,"hp":3640},{"score":0.565,"dmg":972,"hp":4940}],"light":[{"score":0.456,"uScore":0.068},{"score":0.586,"uScore":0.088},{"score":0.754,"uScore":0.113}],"heavy":[{"score":0.456,"uScore":0.114},{"score":0.586,"uScore":0.146},{"score":0.754,"uScore":0.188}],"power":{"cap":2.29},"eco":{"m1":2.96},"ship":{"score":8}});
-  v.gen=v.gen.map((g,i)=>Object.assign({score:[.4,.5,.6][i],hp:[900,1150,1400][i]},g));return withBal(v)})();
+  v.gen=v.gen.map((g,i)=>Object.assign({score:[.4,.5,.6][i],hp:[900,1150,1400][i]},g));
+  // 25 Dec 2026: start with 5 crystals, generators make twice as much, bounties ×1.75 (still well under half of all income)
+  deepSet(v,{"initialScore":50,"ship":{"score":14},"turret":[{"score":0.599},{"score":0.768},{"score":0.989}],"light":[{"score":0.798,"uScore":0.119},{"score":1.025,"uScore":0.154},{"score":1.32,"uScore":0.198}],"heavy":[{"score":0.798,"uScore":0.2},{"score":1.025,"uScore":0.256},{"score":1.32,"uScore":0.329}]});
+  v.gen.forEach((g,i)=>Object.assign(g,[{"rate":0.7,"score":0.7},{"rate":0.9,"score":0.875},{"rate":1.1,"score":1.05}][i]));return withBal(v)})();
 const BASES={eco1:BAL_ECO,def3:BAL_DEF3,def2:BAL_DEF2,def:BAL_DEF,tuned:BAL_TUNED,spec:BAL_SPEC,orig:BAL_ORIG,pend:BAL_PEND};
 function defaultSets(){return{active:'e1',tv:TUNED_V,sets:[
   {id:'orig',name:'Original values',locked:true,base:'orig'},
@@ -783,7 +786,7 @@ function updateBuilding(b){
   if(b.state===PRE&&b.fadeT&&A.T-b.fadeT>=C.bpFade){b.removed=true;if(A.grid[b.r][b.c]===b)A.grid[b.r][b.c]=null;return}
   if(b.type===MAIN&&b.state!==PRE&&b.sh<b.shMax&&A.T-b.shT>=C.reactor.delay)b.sh=Math.min(b.shMax,b.sh+C.reactor.regen*DT);
   if(b.type===GEN){if(b.deployedOnce&&!A.ending){b.genF=(b.genF||0)+stats(GEN)[b.level-1].rate*poorMult(b.p)*DT;
-    if(b.genF>=1){const w=Math.floor(b.genF);b.genF-=w;addSmallDiamonds(b.p,b.x+SQ/2,b.y+SQ/2,w);b.pulse=A.T}}return}
+    if(b.genF>=1){const w=Math.floor(b.genF);b.genF-=w;addSmallDiamonds(b.p,b.x+SQ/2,b.y+SQ/2,w,'gen');b.pulse=A.T}}return}
   if(b.type!==TURRET||!b.deployedOnce)return;
   const L=stats(TURRET)[b.level-1],cx=b.x+SQ/2,cy=b.y+SQ/2;
   if(A.T>=b.nextAcq||goneTarget(b.tgt,cx,cy,L.range*SQ)){b.nextAcq=A.T+.25;b.tgt=getTarget(cx,cy,L.range*SQ,b.p)}
@@ -1451,8 +1454,8 @@ function collide(){
 const hudK=()=>Math.min(W/800,F/48);
 function slotX(k){const K=hudK();return(W/K/2-105+15+k*30)*K}
 function slotY(p){return p===0?F/2:H-F/2}
-function addSmallDiamonds(p,x,y,n){
-  if(A.st){A.st.earn=A.st.earn||[0,0];A.st.earn[p]+=n;A.st.lost=A.st.lost||[0,0];A.st.lost[p]+=Math.max(0,n-(C.maxDiamonds-A.virt[p]))}
+function addSmallDiamonds(p,x,y,n,src){
+  if(A.st){if(src){const S=A.st.src=A.st.src||{};(S[src]=S[src]||[0,0])[p]+=n}A.st.earn=A.st.earn||[0,0];A.st.earn[p]+=n;A.st.lost=A.st.lost||[0,0];A.st.lost[p]+=Math.max(0,n-(C.maxDiamonds-A.virt[p]))}
   for(let i=0;i<n;i++){
     if(A.virt[p]>=C.maxDiamonds)break;
     const k=Math.min(7,Math.floor(A.virt[p]/C.cost));const tx=slotX(k),ty=slotY(p);
@@ -1495,7 +1498,7 @@ function poorMult(p){const E=C.eco;if(!E.on)return 1;const n=A.nb?A.nb[p]:0;
   const P=[[E.n1,E.m1],[E.n2,E.m2],[E.n3,E.m3],[E.n4,E.m4]];if(n<=P[0][0])return P[0][1];
   for(let i=1;i<P.length;i++)if(n<=P[i][0]){const [a,ma]=P[i-1],[b,mb]=P[i];return ma+(mb-ma)*(n-a)/Math.max(1,b-a)}
   return E.m4}
-function reward(p,x,y,n){if(!(n>0))return;A.bfrac[p]+=n*poorMult(p);const w=Math.floor(A.bfrac[p]+1e-9);A.bfrac[p]-=w;if(w>0)addSmallDiamonds(p,x,y,w)}
+function reward(p,x,y,n){if(!(n>0))return;A.bfrac[p]+=n*poorMult(p);const w=Math.floor(A.bfrac[p]+1e-9);A.bfrac[p]-=w;if(w>0)addSmallDiamonds(p,x,y,w,'bounty')}
 // reactor hits: shield first (it recharges), then armour (it doesn't), then the core gambles
 function hitReactor(b,dmg){
   const R=C.reactor,p=b.p;
@@ -1517,7 +1520,7 @@ function baseHit(p,lvl){
 // while you can't afford a build, your reactor slowly makes diamonds (C.aid per second), so nobody stays broke for long
 // every reactor makes diamonds at a slow constant rate (coreRate)
 function updateCoreRate(){if(!(C.coreRate>0)||A.ending)return;for(const p of [0,1]){const b=A.mainB[p];if(!b)continue;
-  A.coreF[p]=(A.coreF[p]||0)+C.coreRate*DT;if(A.coreF[p]>=1){A.coreF[p]-=1;addSmallDiamonds(p,b.x+SQ/2,b.y+SQ/2,1)}}}
+  A.coreF[p]=(A.coreF[p]||0)+C.coreRate*DT;if(A.coreF[p]>=1){A.coreF[p]-=1;addSmallDiamonds(p,b.x+SQ/2,b.y+SQ/2,1,'core')}}}
 // full bank: after `after` s at the cap, building something also builds/upgrades its 4 neighbours; it stays on until the
 // bank has been below the cap for `hold` s
 function updateBoost(){const B=C.boost;if(!B||!B.on){A.boost=[false,false];return}
@@ -1529,7 +1532,7 @@ function updateBoost(){const B=C.boost;if(!B||!B.on){A.boost=[false,false];retur
     A.boostA[p]+=((A.boost[p]?1:0)-A.boostA[p])*Math.min(1,DT*6)}}
 function updateAid(){if(!(C.aid>0)||A.ending)return;for(const p of [0,1]){const b=A.mainB[p];
   if(!b||A.virt[p]>=C.cost){A.aidF[p]=0;continue}A.aidF[p]=(A.aidF[p]||0)+C.aid*DT;
-  if(A.aidF[p]>=1){A.aidF[p]-=1;addSmallDiamonds(p,b.x+SQ/2,b.y+SQ/2,1)}}}
+  if(A.aidF[p]>=1){A.aidF[p]-=1;addSmallDiamonds(p,b.x+SQ/2,b.y+SQ/2,1,'aid')}}}
 function updateMeltdown(){
   const O=C.overload;if(O.at>0&&!A.over&&!A.melt&&gameT()>=O.at&&!A.ending){A.over=A.T;A.banner={t:A.T,txt:'OVERLOAD',sub:'Reactors take ×'+O.mult+' damage',c:'#ff9a3a'};sfx('MainBuildingHit',1)}
   const M=C.meltdown;if(!(M.at>0)||gameT()<M.at||A.ending)return;
@@ -1563,7 +1566,7 @@ function updateMeteors(){
     if(!m.landed&&T>=m.land){m.landed=true;explode(m.x,m.y,'medium',m.side);A.fx.push({ring:true,x:m.x,y:m.y,r:60,t0:T,life:.6,col:'159,232,255'});sfx('BuildingExplode',.35)}
     if(!m.landed||m.gone)continue;
     if(T>=m.until){m.gone=true;continue}
-    for(const s of A.ships)if(s.active&&(s.x-m.x)**2+(s.y-m.y)**2<(SQ*.55)**2){m.gone=true;addSmallDiamonds(s.p,m.x,m.y,m.n);sfx('Crystal2Absorbed',.7);
+    for(const s of A.ships)if(s.active&&(s.x-m.x)**2+(s.y-m.y)**2<(SQ*.55)**2){m.gone=true;addSmallDiamonds(s.p,m.x,m.y,m.n,'met');sfx('Crystal2Absorbed',.7);
       A.fx.push({ring:true,x:m.x,y:m.y,r:40,t0:T,life:.45,col:TEAM[s.p].g});break}
   }
   A.met=A.met.filter(m=>!m.gone);

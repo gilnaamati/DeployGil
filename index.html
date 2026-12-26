@@ -346,7 +346,8 @@ const BAL_ECO=(()=>{const v=clone(BAL_DEF3);v.cost=10;v.maxDiamonds=80;v.initial
   // 26 Dec 2026: multi-build whenever the bank holds 6+ crystals; bounties, generators and reactor +20%
   v.boost={on:true,min:6,after:0,hold:0};v.coreRate=+(v.coreRate*1.2).toFixed(3);v.gen.forEach(g=>{g.rate=+(g.rate*1.2).toFixed(3);g.score=+(g.score*1.2).toFixed(3)});v.ship.score=+(v.ship.score*1.2).toFixed(2);
   for(const t of ['turret','light','heavy'])v[t].forEach(l=>{l.score=+(l.score*1.2).toFixed(3);if(l.uScore!=null)l.uScore=+(l.uScore*1.2).toFixed(3)});
-  v.turret[0].hp=Math.round(v.turret[0].hp*.75);   // the richer start made the forward turret rush unbeatable; level-1 turrets -25% hp gives it counters againreturn withBal(v)})();
+  v.turret[0].hp=Math.round(v.turret[0].hp*.75);   // the richer start made the forward turret rush unbeatable; level-1 turrets -25% hp gives it counters again
+  return withBal(v)})();
 const BASES={eco1:BAL_ECO,def3:BAL_DEF3,def2:BAL_DEF2,def:BAL_DEF,tuned:BAL_TUNED,spec:BAL_SPEC,orig:BAL_ORIG,pend:BAL_PEND};
 function defaultSets(){return{active:'e1',tv:TUNED_V,sets:[
   {id:'orig',name:'Original values',locked:true,base:'orig'},

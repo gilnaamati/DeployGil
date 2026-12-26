@@ -233,7 +233,7 @@ const C={
   coreRate:0,        // diamonds per second every reactor makes, always (0 = off)
   genOn:false,       // energy generators: a 4th building that makes diamonds; a generator blueprint starts behind the reactor
   gen:[{score:.4,hp:900,rate:.3},{score:.5,hp:1150,rate:.45},{score:.6,hp:1400,rate:.6}],   // per level; rate = diamonds/s (× the bounty multiplier)
-  boost:{on:false,after:2,hold:2},   // full bank for `after` s -> building also builds/upgrades the 4 neighbours, until the bank has been below full for `hold` s
+  boost:{on:false,min:0,after:2,hold:2},   // bank at `min` crystals or more (0 = full) for `after` s -> building also builds/upgrades the 4 neighbours, until the bank has been below that for `hold` s
   upExtra:false,     // upgrades cost more: level 2 = 2x the build cost, level 3 = 3x
   lightHit:1,        // light ships' hit radius as a share of the unit hit radius
   // ----- new: grid, movement, touch controls, sound, computer -----
@@ -303,7 +303,7 @@ const BAL_TUNED=withBal({
   heavy:[{hp:750,uHp:750,dmg:80,range:3.5},{hp:975,uHp:950,dmg:115,range:4.2},{hp:1240,uHp:1200,dmg:150,range:4.7}],
   coreZone:.5,coreTurret:.5,ai:{EASY:{buildGap:12,fireP:.3}},
   meteor:{every:35,spread:12,count:6,life:20,first:35}});   // v2: answers to the turret rush (reactor in your own half, turrets only half-hurt reactors)
-const TUNED_V=23;
+const TUNED_V=24;
 // light ships fire like machine guns: aimed, fast, slightly spread, short range. Per level: half the range and half the
 // damage per second of the heavy ship of the same level (never less than 15% above the level below).
 function mgun(v){const WT=[.1,.09,.08];let prev=0;
@@ -342,7 +342,10 @@ const BAL_ECO=(()=>{const v=clone(BAL_DEF3);v.cost=10;v.maxDiamonds=80;v.initial
   v.gen=v.gen.map((g,i)=>Object.assign({score:[.4,.5,.6][i],hp:[900,1150,1400][i]},g));
   // 25 Dec 2026: start with 5 crystals, generators make twice as much, bounties ×1.75 (still well under half of all income)
   deepSet(v,{"initialScore":50,"ship":{"score":14},"turret":[{"score":0.599},{"score":0.768},{"score":0.989}],"light":[{"score":0.798,"uScore":0.119},{"score":1.025,"uScore":0.154},{"score":1.32,"uScore":0.198}],"heavy":[{"score":0.798,"uScore":0.2},{"score":1.025,"uScore":0.256},{"score":1.32,"uScore":0.329}]});
-  v.gen.forEach((g,i)=>Object.assign(g,[{"rate":0.7,"score":0.7},{"rate":0.9,"score":0.875},{"rate":1.1,"score":1.05}][i]));return withBal(v)})();
+  v.gen.forEach((g,i)=>Object.assign(g,[{"rate":0.7,"score":0.7},{"rate":0.9,"score":0.875},{"rate":1.1,"score":1.05}][i]));
+  // 26 Dec 2026: multi-build whenever the bank holds 6+ crystals; bounties, generators and reactor +20%
+  v.boost={on:true,min:6,after:0,hold:0};v.coreRate=+(v.coreRate*1.2).toFixed(3);v.gen.forEach(g=>{g.rate=+(g.rate*1.2).toFixed(3);g.score=+(g.score*1.2).toFixed(3)});v.ship.score=+(v.ship.score*1.2).toFixed(2);
+  for(const t of ['turret','light','heavy'])v[t].forEach(l=>{l.score=+(l.score*1.2).toFixed(3);if(l.uScore!=null)l.uScore=+(l.uScore*1.2).toFixed(3)});return withBal(v)})();
 const BASES={eco1:BAL_ECO,def3:BAL_DEF3,def2:BAL_DEF2,def:BAL_DEF,tuned:BAL_TUNED,spec:BAL_SPEC,orig:BAL_ORIG,pend:BAL_PEND};
 function defaultSets(){return{active:'e1',tv:TUNED_V,sets:[
   {id:'orig',name:'Original values',locked:true,base:'orig'},
@@ -711,14 +714,15 @@ function spreadBuilding(b){
 // what building/upgrading this costs: one crystal (C.cost diamonds) to build; with upExtra, upgrading to level 2 costs
 // two crystals and to level 3 three crystals
 function bCost(b){return C.cost*(C.upExtra&&b&&b.deployedOnce&&b.state===READY?b.level+1:1)}
-function deployBuilding(b,ship){
+function deployBuilding(b,ship,free){
   if(!(b.level<3&&(b.state===PRE||b.state===READY)))return;
   const p=b.p;
-  const cost=bCost(b);
+  const cost=free?0:bCost(b);   // free: the starter buildings that come with the reactor
   if(A.scores[p]<cost){if(ship){ship.noCredit=A.T}sfx('NoDiamondsForAction');return}
   removeDiamonds(p,cost);b.fadeT=0;
   b.state=DEPLOYING;b.buildT=A.T;b.upgrading=b.deployedOnce;
   sfx(b.deployedOnce?'BuildingUpgraded':'BuildingBuilt');
+  if(ship&&A.boost&&A.boost[p]&&A.st){const S=A.st.multi=A.st.multi||[0,0];S[p]++}
   if(ship&&A.boost&&A.boost[p])for(const [dr,dc] of [[0,1],[1,0],[0,-1],[-1,0]]){const r=b.r+dr,c=b.c+dc;   // build range +1
     if(r<0||r>=ROWS||c<0||c>=COLS)continue;const n=A.grid[r][c];
     if(n&&!n.removed&&n.p===p&&n.type!==MAIN&&(n.state===PRE||(n.state===READY&&n.level<3))&&A.scores[p]>=bCost(n))deployBuilding(n,null)}
@@ -939,7 +943,7 @@ function deployFirst(s){
   const L=p===0?-1:1;
   const made=[createBuilding(k.r,k.c,k.r+fwd(p),k.c,TURRET,p,PRE),createBuilding(k.r,k.c,k.r,k.c+L,LIGHT,p,PRE),createBuilding(k.r,k.c,k.r,k.c-L,HEAVY,p,PRE)]
     .filter(b=>b&&b.p===p&&b.state===PRE);
-  at(.5,()=>{for(const b of made)if(!b.removed&&b.state===PRE)deployBuilding(b,null)});
+  at(.5,()=>{for(const b of made)if(!b.removed&&b.state===PRE)deployBuilding(b,null,true)});
   if(C.genOn){const bk=-fwd(p);for(const [dr,dc] of [[bk,0],[bk,-1],[bk,1],[0,-2*L],[0,2*L],[fwd(p),-1],[fwd(p),1]]){const r=k.r+dr,c=k.c+dc;
     if(r>=0&&r<ROWS&&c>=0&&c<COLS&&!A.grid[r][c]){createBuilding(k.r,k.c,r,c,GEN,p,PRE);break}}}
   if(A.mainB[0]&&A.mainB[1])A.countdown=false;
@@ -1524,10 +1528,11 @@ function updateCoreRate(){if(!(C.coreRate>0)||A.ending)return;for(const p of [0,
 // full bank: after `after` s at the cap, building something also builds/upgrades its 4 neighbours; it stays on until the
 // bank has been below the cap for `hold` s
 function updateBoost(){const B=C.boost;if(!B||!B.on){A.boost=[false,false];return}
-  for(const p of [0,1]){const full=A.virt[p]>=C.maxDiamonds-.5;
+  const need=B.min>0?Math.min(C.maxDiamonds,B.min*C.cost):C.maxDiamonds;
+  for(const p of [0,1]){const full=A.virt[p]>=need-.5;
     if(full){A.fullT[p]+=DT;A.notFullT[p]=0}else{A.notFullT[p]+=DT;A.fullT[p]=0}
-    if(!A.boost[p]&&A.fullT[p]>=B.after&&A.mainB[p]){A.boost[p]=true;const s=A.ships[p];
-      A.fx.push({txt:'BUILD RANGE +1',x:s.x,y:s.y-30,t0:A.T,life:2.2,big:1,c:TEAM[p].l});sfx('BuildingUpgraded',.6)}
+    if(!A.boost[p]&&A.fullT[p]>=B.after&&A.mainB[p]){A.boost[p]=true;const s=A.ships[p];A.boostMsg=A.boostMsg||[-99,-99];
+      if(A.T-A.boostMsg[p]>10){A.boostMsg[p]=A.T;A.fx.push({txt:'BUILD RANGE +1',x:s.x,y:s.y-30,t0:A.T,life:2.2,big:1,c:TEAM[p].l});sfx('BuildingUpgraded',.6)}}
     else if(A.boost[p]&&A.notFullT[p]>=B.hold)A.boost[p]=false;
     A.boostA[p]+=((A.boost[p]?1:0)-A.boostA[p])*Math.min(1,DT*6)}}
 function updateAid(){if(!(C.aid>0)||A.ending)return;for(const p of [0,1]){const b=A.mainB[p];
@@ -2319,7 +2324,7 @@ const TABS=[
  {id:'rules',name:'Rules',bal:1,items:[
   {k:'pace',l:'Game pace',u:'×',min:.1,max:3,st:.05,h:'Slows or speeds up production, light & heavy ship movement, fire rates and turret aiming. Shot speed and your mothership are not affected. 1 = original; try 0.7 for a calmer game.'},
   {k:'deployLate',l:'Two players: time left once one reactor is down',u:'s',min:3,max:60,st:1},{k:'deployTimeout',l:'CPU vs CPU: time to place the reactor',u:'s',min:5,max:90,st:1},{k:'initialScore',l:'Starting diamonds',min:0,max:200,st:1},
-  {k:'maxDiamonds',l:'Diamond cap',min:5,max:200,st:5,h:'The bar shows 8 crystals of 5.'},{k:'cost',l:'Diamonds per build / upgrade',min:0,max:40,st:1},{k:'genOn',l:'Energy generators',t:'bool',h:'A 4th building that makes diamonds. A generator blueprint starts behind your reactor.'},{k:'coreRate',l:'Reactor makes diamonds',u:'diamonds/s',min:0,max:3,st:.05,h:'Always, at this constant rate.'},{k:'boost.on',l:'Full bank: build range +1',t:'bool',h:'With a full bank, building something also builds or upgrades the 4 squares around it.'},{k:'boost.after',l:'… starts after the bank is full for',u:'s',min:0,max:10,st:.5},{k:'boost.hold',l:'… ends after the bank is below full for',u:'s',min:0,max:10,st:.5},{k:'aid',l:'Reactor trickle while broke',u:'diamonds/s',min:0,max:2,st:.05,h:'While you can\'t afford a build, your reactor makes diamonds at this rate.'},{k:'upExtra',l:'Upgrades cost more (level 2 = 2×, level 3 = 3×)',t:'bool',h:'Building costs 1 crystal, upgrading to level 2 costs 2 crystals, to level 3 costs 3 crystals.'},
+  {k:'maxDiamonds',l:'Diamond cap',min:5,max:200,st:5,h:'The bar shows 8 crystals of 5.'},{k:'cost',l:'Diamonds per build / upgrade',min:0,max:40,st:1},{k:'genOn',l:'Energy generators',t:'bool',h:'A 4th building that makes diamonds. A generator blueprint starts behind your reactor.'},{k:'coreRate',l:'Reactor makes diamonds',u:'diamonds/s',min:0,max:3,st:.05,h:'Always, at this constant rate.'},{k:'boost.on',l:'Rich bank: build range +1',t:'bool',h:'With enough crystals in the bank, building something also builds or upgrades the 4 squares around it (as far as the money goes).'},{k:'boost.min',l:'… from this many crystals (0 = full bank)',min:0,max:16,st:1},{k:'boost.after',l:'… starts after the bank is that rich for',u:'s',min:0,max:10,st:.5},{k:'boost.hold',l:'… ends after the bank is below that for',u:'s',min:0,max:10,st:.5},{k:'aid',l:'Reactor trickle while broke',u:'diamonds/s',min:0,max:2,st:.05,h:'While you can\'t afford a build, your reactor makes diamonds at this rate.'},{k:'upExtra',l:'Upgrades cost more (level 2 = 2×, level 3 = 3×)',t:'bool',h:'Building costs 1 crystal, upgrading to level 2 costs 2 crystals, to level 3 costs 3 crystals.'},
   {k:'buildTime',l:'Build time',u:'s',min:.1,max:5,st:.1},
   
   {k:'coreTurret',l:'Turret damage to reactors',min:0,max:1,st:.05,pct:1,h:'Turrets are defensive: at 40% a reactor takes only 40% of turret damage, so a turret rush needs ships, lasers or ramming to finish the job.'},

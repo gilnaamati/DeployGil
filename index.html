@@ -303,7 +303,7 @@ const BAL_TUNED=withBal({
   heavy:[{hp:750,uHp:750,dmg:80,range:3.5},{hp:975,uHp:950,dmg:115,range:4.2},{hp:1240,uHp:1200,dmg:150,range:4.7}],
   coreZone:.5,coreTurret:.5,ai:{EASY:{buildGap:12,fireP:.3}},
   meteor:{every:35,spread:12,count:6,life:20,first:35}});   // v2: answers to the turret rush (reactor in your own half, turrets only half-hurt reactors)
-const TUNED_V=24;
+const TUNED_V=25;
 // light ships fire like machine guns: aimed, fast, slightly spread, short range. Per level: half the range and half the
 // damage per second of the heavy ship of the same level (never less than 15% above the level below).
 function mgun(v){const WT=[.1,.09,.08];let prev=0;
@@ -345,7 +345,8 @@ const BAL_ECO=(()=>{const v=clone(BAL_DEF3);v.cost=10;v.maxDiamonds=80;v.initial
   v.gen.forEach((g,i)=>Object.assign(g,[{"rate":0.7,"score":0.7},{"rate":0.9,"score":0.875},{"rate":1.1,"score":1.05}][i]));
   // 26 Dec 2026: multi-build whenever the bank holds 6+ crystals; bounties, generators and reactor +20%
   v.boost={on:true,min:6,after:0,hold:0};v.coreRate=+(v.coreRate*1.2).toFixed(3);v.gen.forEach(g=>{g.rate=+(g.rate*1.2).toFixed(3);g.score=+(g.score*1.2).toFixed(3)});v.ship.score=+(v.ship.score*1.2).toFixed(2);
-  for(const t of ['turret','light','heavy'])v[t].forEach(l=>{l.score=+(l.score*1.2).toFixed(3);if(l.uScore!=null)l.uScore=+(l.uScore*1.2).toFixed(3)});return withBal(v)})();
+  for(const t of ['turret','light','heavy'])v[t].forEach(l=>{l.score=+(l.score*1.2).toFixed(3);if(l.uScore!=null)l.uScore=+(l.uScore*1.2).toFixed(3)});
+  v.turret[0].hp=Math.round(v.turret[0].hp*.75);   // the richer start made the forward turret rush unbeatable; level-1 turrets -25% hp gives it counters againreturn withBal(v)})();
 const BASES={eco1:BAL_ECO,def3:BAL_DEF3,def2:BAL_DEF2,def:BAL_DEF,tuned:BAL_TUNED,spec:BAL_SPEC,orig:BAL_ORIG,pend:BAL_PEND};
 function defaultSets(){return{active:'e1',tv:TUNED_V,sets:[
   {id:'orig',name:'Original values',locked:true,base:'orig'},
@@ -1529,11 +1530,11 @@ function updateCoreRate(){if(!(C.coreRate>0)||A.ending)return;for(const p of [0,
 // bank has been below the cap for `hold` s
 function updateBoost(){const B=C.boost;if(!B||!B.on){A.boost=[false,false];return}
   const need=B.min>0?Math.min(C.maxDiamonds,B.min*C.cost):C.maxDiamonds;
-  for(const p of [0,1]){const full=A.virt[p]>=need-.5;
+  for(const p of [0,1]){const full=A.scores[p]>=need-1e-6;   // landed diamonds only: the crystals must really be full in the bar
     if(full){A.fullT[p]+=DT;A.notFullT[p]=0}else{A.notFullT[p]+=DT;A.fullT[p]=0}
-    if(!A.boost[p]&&A.fullT[p]>=B.after&&A.mainB[p]){A.boost[p]=true;const s=A.ships[p];A.boostMsg=A.boostMsg||[-99,-99];
+    if(!A.boost[p]&&full&&A.fullT[p]>=B.after&&A.mainB[p]){A.boost[p]=true;const s=A.ships[p];A.boostMsg=A.boostMsg||[-99,-99];
       if(A.T-A.boostMsg[p]>10){A.boostMsg[p]=A.T;A.fx.push({txt:'BUILD RANGE +1',x:s.x,y:s.y-30,t0:A.T,life:2.2,big:1,c:TEAM[p].l});sfx('BuildingUpgraded',.6)}}
-    else if(A.boost[p]&&A.notFullT[p]>=B.hold)A.boost[p]=false;
+    else if(A.boost[p]&&!full&&A.notFullT[p]>=B.hold)A.boost[p]=false;
     A.boostA[p]+=((A.boost[p]?1:0)-A.boostA[p])*Math.min(1,DT*6)}}
 function updateAid(){if(!(C.aid>0)||A.ending)return;for(const p of [0,1]){const b=A.mainB[p];
   if(!b||A.virt[p]>=C.cost){A.aidF[p]=0;continue}A.aidF[p]=(A.aidF[p]||0)+C.aid*DT;

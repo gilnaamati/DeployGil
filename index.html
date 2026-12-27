@@ -59,6 +59,7 @@ body.playing.desk:not(.mpause) #c,body.playing.desk:not(.mpause) #pzone{cursor:n
 #watchBar{display:none;position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;gap:5px;align-items:center;justify-content:center;max-width:calc(100vw - 12px);box-sizing:border-box;
   background:rgba(10,13,18,.88);border:1px solid #e8b54a;border-radius:10px;padding:6px 8px;font:700 14px Rajdhani,sans-serif;color:#e8b54a;white-space:nowrap}
 body.watching #watchBar{display:flex}
+body:not(.portrait) #watchBar{bottom:var(--wbB,10px)}   /* wide board: just above the bottom info bar */
 #watchBar button{font:700 16px Rajdhani,sans-serif;min-width:40px;padding:0 4px;min-height:44px;border-radius:7px;border:1px solid #5a4a26;background:#1b2028;color:#e8b54a;cursor:pointer}
 #watchBar button.on{background:#e8b54a;color:#111}
 #wInfo{display:block;font-size:11px;min-width:0;overflow:hidden;line-height:1.15;color:#cfd8e0;padding:0 4px;text-align:center}
@@ -189,7 +190,10 @@ body:not(.touch) .pbtns .pb{font-size:13px;padding:4px 9px;min-height:30px}
 'use strict';
 // ===== Constants (straight from the original config.xml / ActionScript) =====
 let W=800,H=596,F=48,ROWS=10,COLS=16;const SQ=50,DT=1/30;   // SQ is the logical square size; the stage is scaled to fit the screen
-let uiK=1,uiX=0,uiY=0,UIW=800,UIH=596,PLAYING=false,PORTRAIT_GAME=false;    // menus are laid out on an 800x596 board scaled into the stage
+let uiK=1,uiX=0,uiY=0,UIW=800,UIH=596,PLAYING=false,PORTRAIT_GAME=false;
+// play style: 'classic' (desktop: wide 16x12 board, keyboard, one key deploys/builds, one fires the laser) or 'touch' (upright board, finger or mouse)
+let STYLE=null;try{STYLE=JSON.parse(localStorage.getItem('deploy-settings')||'{}').style||null}catch(e){}
+const curStyle=()=>document.body.classList.contains('touch')?'touch':(STYLE||'classic');    // menus are laid out on an 800x596 board scaled into the stage
 const TURRET=0,HEAVY=1,LIGHT=2,MAIN=3,GEN=4;   // GEN = energy generator (makes diamonds)
 const PRE=0,DEPLOYING=1,DEPLOYED=2,READY=3;
 const C={
@@ -237,16 +241,16 @@ const C={
   upExtra:false,     // upgrades cost more: level 2 = 2x the build cost, level 3 = 3x
   lightHit:1,        // light ships' hit radius as a share of the unit hit radius
   // ----- new: grid, movement, touch controls, sound, computer -----
-  grid:{cols:16,rows:10,hud:40},
+  grid:{cols:16,rows:12,hud:48},   // classic desktop board; the info bar height is for 16 columns and scales with the width
   move:{speed:300,accel:3000,decel:4500,turn:9000,instant:false,snap:false,snapGain:16,snapLead:.07},
   joy:{mode:'dynamic',range:36,dead:5,curve:.6,dir:'8',swap:false},
   opt:{autofire:false,shipRings:true},
   look:{mother:1.1,light:.72,heavy:.88},   // widths in squares (mothership 20% smaller than the original)
   pace:1,
-  _v:6,   // settings version, used to update changed defaults in saved settings
+  _v:7,   // settings version, used to update changed defaults in saved settings
   // trackpad control: the ship copies the thumb's movement, scaled so a small thumb slide moves one square
   track:{pxPerSquare:32,dead:8,hyst:.15,maxSpeed:1500},
-  mouse:{sens:1},   // desktop: ship movement per mouse movement (1 = one square per 32 px)
+  mouse:{sens:1,smooth:.06},   // desktop: ship movement per mouse movement (1 = one square per 32 px)
   port:{ctrl:'trackpad',cols:10,hud:30,finger:.2,finger2:.16,deployTime:.8,tapDeploy:false,tapMax:.28,tapSlop:12,fireOn:'release',top:46},
   snd:{master:.5,music:.8,sfx:1,mute:false},
   ai:{EASY:  {replan:1.1,err:48,move:.5, deployDelay:4,  buildGap:9,  laser:0,dodge:0,  align:24,smart:0,fireP:.4,react:.4},
@@ -270,7 +274,8 @@ try{const sv=JSON.parse(localStorage.getItem('deploy-params')||'{}');mergeP(C,sv
   if(!(sv._v>=3)){C.port.deployTime=DEF.port.deployTime;C.move.snap=DEF.move.snap}
   if(!(sv._v>=4)){C.port.deployTime=DEF.port.deployTime}
   if(!(sv._v>=5))rangesToSquares(C);
-  if(!C.mouse)C.mouse={sens:1};
+  if(!C.mouse)C.mouse={sens:1,smooth:.06};if(C.mouse.smooth==null)C.mouse.smooth=.06;
+  if(!(sv._v>=7)){C.grid.cols=16;C.grid.rows=12;C.grid.hud=48}
   if(!(sv._v>=6)){if(C.port.cols===8)C.port.cols=10;if(C.port.finger2==null)C.port.finger2=DEF.port.finger2}
   C._v=DEF._v}catch(e){}
 let saveT=0;function saveParams(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('deploy-params',JSON.stringify(C))}catch(e){}},250)}
@@ -423,17 +428,19 @@ function fit(){
     if(t)document.documentElement.style.setProperty('--pw',Math.round((aw-w)/2)+'px')}
   wrap.style.width=w+'px';wrap.style.height=h+'px';
   const dpr=Math.min(2,window.devicePixelRatio||1);S=Math.max(.5,w/W)*dpr;cv.width=Math.round(W*S);cv.height=Math.round(H*S);
+  requestAnimationFrame(()=>{const r=wrap.getBoundingClientRect();document.documentElement.style.setProperty('--wbB',Math.round(innerHeight-r.bottom+F*r.height/H+8)+'px')});
 }
 // The grid decides the stage: every square is SQ logical px, so fewer squares = bigger squares on screen.
 // Portrait (touch, held upright when the game starts): 8 columns and as many rows as fit above the finger zone.
 function applyGrid(){
-  const por=true;   // one layout everywhere (phone, tablet and desktop): the board stands upright
+  // phones: always upright. Desktop: menus are wide; the board is upright only while playing NEW TOUCH
+  const por=isTouch()||((PLAYING||STARTING)&&curStyle()==='touch');
   document.body.classList.toggle('portrait',por);
   if(!PLAYING){
     if(por){COLS=Math.round(C.port.cols);F=Math.round(C.port.hud);
       const {ah}=availBox(),aw=boardW(),sc=aw/(COLS*SQ);ROWS=Math.max(7,Math.min(40,Math.floor(((ah-C.port.top)*(1-fingerShare())/sc-2*F)/SQ)));
       document.documentElement.style.setProperty('--ptop',C.port.top+'px')}
-    else{COLS=Math.round(C.grid.cols);ROWS=Math.round(C.grid.rows);F=Math.round(C.grid.hud)}
+    else{COLS=Math.round(C.grid.cols);ROWS=Math.round(C.grid.rows);F=Math.round(C.grid.hud*COLS/16)}   // the bar keeps its shape: as wide as the board
   }
   W=COLS*SQ;H=ROWS*SQ+2*F;
   if(por){UIW=440;UIH=Math.max(640,UIW*H/W)}else{UIW=800;UIH=596}
@@ -501,7 +508,7 @@ let mouse={x:-1,y:-1},hoverId=null;
 function toStage(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
 cv.addEventListener('pointermove',e=>{mouse=toStage(e)});
 // ----- Desktop: the ship follows the mouse (hidden while playing); left click deploys, then fires the laser; right click pauses -----
-const deskPlay=()=>!isTouch()&&G.mode==='play'&&!G.overlay&&!G.paramsOpen;
+const deskPlay=()=>!isTouch()&&!G.classic&&G.mode==='play'&&!G.overlay&&!G.paramsOpen;
 const myShip=()=>G.A&&G.A.ships[G.net==='guest'?0:1];
 window.addEventListener('mousemove',e=>{if(!deskPlay()||G.paused)return;
   const k=SQ/Math.max(1,C.track.pxPerSquare)*C.mouse.sens;TOUCH.tdx+=e.movementX*k;TOUCH.tdy+=e.movementY*k;TOUCH.joyId='mouse';TOUCH.tLast=performance.now()});
@@ -615,13 +622,14 @@ function onKey(code){
     return;
   }
   if(G.mode!=='play')return;
-  if(code==='KeyP'){G.paused?resumeGame():pauseGame();return}
+  if(code==='KeyP'||(code==='Escape'&&G.classic)){G.paused?resumeGame():pauseGame();return}
   if(code==='Space'&&G.paused){resumeGame();return}
   if(G.paused&&code==='KeyM'){startGame();return}
   if(G.paused&&code==='KeyS'){toggleSound();return}
 }
 
-function saveSet(){try{localStorage.setItem('deploy-settings',JSON.stringify({vsCPU:G.vsCPU,diff:G.diff}))}catch(e){}}
+function saveSet(){try{localStorage.setItem('deploy-settings',JSON.stringify({vsCPU:G.vsCPU,diff:G.diff,style:STYLE}))}catch(e){}}
+function setStyle(st){STYLE=st;if(st==='touch')G.vsCPU=true;saveSet()}
 function onClick(x,y){
   x=(x-uiX)/uiK;y=(y-uiY)/uiK;
   if(!G.menuMusicStarted&&G.mode==='menu'){G.menuMusicStarted=true;music('MenuMusic',true)}
@@ -655,12 +663,14 @@ function pauseGame(){if(G.mode!=='play'||G.paused)return;document.body.classList
 function resumeGame(){if(isTouch()&&!screenPortrait())return;document.body.classList.remove('mpause');if(G.net==='guest'){netSend({k:'pause',on:false});return}G.paused=false;held.clear();for(const t of TOUCHES)t.fireTap=t.deployTap=t.ptap=t.prel=t.plaser=false}
 function startGame(){
   stopMusic();
-  G.portrait=true;PORTRAIT_GAME=true;if(!isTouch()&&!G.net)G.vsCPU=true;   // two players on one desktop: not for now
-  if(G.net)G.portrait=PORTRAIT_GAME=true;
-  G.two=G.portrait&&!G.vsCPU&&!G.watch&&!G.net;document.body.classList.toggle('two',G.two);
-  if(G.net==='guest'){[ROWS,COLS,F]=NET.grid;document.body.classList.add('portrait');PLAYING=true;applyGrid()}else{PLAYING=false;STARTING=true;applyGrid();STARTING=false;PLAYING=true}
-  if(G.net==='host')netSend({k:'init',C:JSON.parse(JSON.stringify(C)),rows:ROWS,cols:COLS,f:F});document.body.classList.add('playing');document.body.classList.toggle('tapdeploy',!!C.port.tapDeploy);
-  G.A=newArena();A=G.A;G.mode='play';G.paused=false;G.curtain=1;document.body.classList.toggle('desk',!isTouch());document.body.classList.remove('mpause');HINT.reset();
+  G.classic=curStyle()==='classic';
+  G.portrait=true;PORTRAIT_GAME=true;if(!G.classic&&!isTouch()&&!G.net)G.vsCPU=true;   // NEW TOUCH on a desktop: one player
+  G.two=!G.classic&&!G.vsCPU&&!G.watch&&!G.net;document.body.classList.toggle('two',G.two);   // 2 players on one phone
+  G.kb2=G.classic&&!G.vsCPU&&!G.watch&&!G.net;                                              // 2 players on one keyboard
+  NET.kin=null;NET.dn=NET.ln=0;NET.pd=NET.pl=false;NET.lastK=null;
+  if(G.net==='guest'){[ROWS,COLS,F]=NET.grid;PLAYING=true;applyGrid()}else{PLAYING=false;STARTING=true;applyGrid();STARTING=false;PLAYING=true}
+  if(G.net==='host')netSend({k:'init',C:JSON.parse(JSON.stringify(C)),rows:ROWS,cols:COLS,f:F,style:curStyle()});document.body.classList.add('playing');document.body.classList.toggle('tapdeploy',!!C.port.tapDeploy);
+  G.A=newArena();A=G.A;G.mode='play';G.paused=false;G.curtain=1;document.body.classList.toggle('desk',!isTouch()&&!G.classic);document.body.classList.remove('mpause');HINT.reset();
   if(G.watch){G.ai=newAI(0,G.diff);G.ais=[G.ai,newAI(1,G.diff)];G.lastVsCPU=true;document.body.classList.add('watching');setSpeed(G.speed||1)}
   else if(G.net){G.ai=null;G.ais=[null,null];G.lastVsCPU=false}
   else{G.ai=G.vsCPU?newAI(0,G.diff):null;if(G.ai){G.ai.wait=true;if(G.diff!=='EASY'&&AIK.learn)aiLearnInit(G.ai)}G.ais=[G.ai,null];G.lastVsCPU=G.vsCPU}
@@ -957,11 +967,15 @@ function mustDeploy(){
   else if(n0)chainExplosion(0,1,null);
   else if(n1)chainExplosion(1,0,null);
 }
+const KEYS_SOLO={deploy:'Space',fire:'Enter'};   // one player on a keyboard: also Space / Enter
 function humanCtl(p){
-  const sets=G.vsCPU?[KEYS[0],KEYS[1]]:[KEYS[p]];
+  if(G.classic&&G.net==='host'&&p===0){const k=NET.kin;if(!k)return{x:0,y:0,fire:false,deploy:false};   // the online guest's keys: one press = one deploy / laser
+    const dep=k.tdn>k.dn,las=k.tln>k.ln;if(dep)k.dn=k.tdn;if(las)k.ln=k.tln;return{x:k.x,y:k.y,fire:las,deploy:dep}}
+  const solo=G.vsCPU||!!G.net,sets=solo?[KEYS[0],KEYS[1],KEYS_SOLO]:[KEYS[p]];
   let x=0,y=0,fire=false,deploy=false;
   for(const k of sets){if(held.has(k.up))y=-1;if(held.has(k.down))y=1;if(held.has(k.left))x=-1;if(held.has(k.right))x=1;
     fire=fire||held.has(k.fire)||pressed.includes(k.fire);deploy=deploy||held.has(k.deploy)||pressed.includes(k.deploy)}
+  if(G.classic)return{x,y,fire,deploy};   // classic: fire = the laser key
   const TOUCH=TOUCHES[p];
   if(p===1||G.two||G.net==='host'){if(TOUCH.jx||TOUCH.jy){x=TOUCH.jx;y=TOUCH.jy}fire=fire||TOUCH.fire||TOUCH.fireTap;deploy=deploy||TOUCH.deploy||TOUCH.deployTap;
     if(C.opt.autofire)fire=!fire}
@@ -1009,13 +1023,14 @@ function trackShip(s){
   }
   const ex=gx-s.x,ey=gy-s.y,d=Math.hypot(ex,ey);
   let step=T.maxSpeed*DT;if(M.snap)step=Math.min(step,Math.max(2.5,d*Math.min(1,M.snapGain*DT)));
+  if(TOUCH.joyId==='mouse'&&C.mouse.smooth>0)step=Math.min(step,Math.max(.5,d*(1-Math.exp(-DT/C.mouse.smooth))));   // mouse: a small lerp, so the ship glides
   if(d<=step){s.x=gx;s.y=gy;s.vx=s.vy=0}else{s.x+=ex/d*step;s.y+=ey/d*step;s.vx=ex/d*step/DT;s.vy=ey/d*step/DT}
 }
 function updateShip(s){
   if(s.dead){s.prevFire=false;return}
   s.radius=C.ship.radius*C.look.mother*SQ/68;
   const c=ctl(s.p),human=!(G.ais&&G.ais[s.p]);
-  const tp=human&&(s.p===1||G.two||G.net==='host');
+  const tp=human&&!G.classic&&(s.p===1||G.two||G.net==='host');
   if(tp&&(trackActive()||s.p===0)&&!c.x&&!c.y)trackShip(s);else{s.tx=null;if(tp)TOUCHES[s.p].tdx=TOUCHES[s.p].tdy=0;moveShip(s,c)}
   if(G.portrait){portraitShip(s,c,human);return}
   if(c.fire)shipShoot(s);else if(s.prevFire&&s.active)startCharging(s);   // releasing fire starts the laser charge
@@ -1048,6 +1063,10 @@ function portraitShip(s,c,human){
     else if(c.deploy&&P.tapDeploy){const b=deployableAt(s,false);if(b)deployBuilding(b,s)}
     if(c.special)fireSpecial(s);
   }
+  else if(G.classic){                                     // classic: one key deploys / builds, one fires the laser
+    const dep=c.deploy&&!s.prevDep,las=c.fire&&!s.prevLas;s.prevDep=c.deploy;s.prevLas=c.fire;
+    if(dep){if(!s.isDeployed)deployFirst(s);else{const b=deployableAt(s,false);if(b){deployBuilding(b,s);HINT.built[s.p]=true}}}
+    if(las&&s.isDeployed)fireSpecial(s)}
   else if(TOUCH.ptap){TOUCH.ptap=false;
     if(!s.isDeployed)deployFirst(s);                       // the first deploy always takes a tap
     else if(P.tapDeploy){const b=deployableAt(s,false);if(b){deployBuilding(b,s);s.dcell=null}}
@@ -1055,14 +1074,14 @@ function portraitShip(s,c,human){
   if(human&&TOUCH.prel){TOUCH.prel=false;if(s.isDeployed&&!P.tapDeploy&&(s.energy||0)>=C.hits.small)fireSpecial(s)}
   if(human&&TOUCH.plaser){TOUCH.plaser=false;fireSpecial(s)}
   if(!holdMatch())shipShoot(s);                            // always firing (once the match has started)
-  if(s.isDeployed&&!P.tapDeploy&&s.active){               // hover: the white circle fills, then it builds
+  if(s.isDeployed&&!P.tapDeploy&&!G.classic&&s.active){  // hover: the white circle fills, then it builds
     const b=deployableAt(s,true);
     if(b){if(s.dcell!==b){s.dcell=b;s.dT=A.T}else if(A.T-s.dT>=P.deployTime){deployBuilding(b,s);s.dcell=null}}
     else s.dcell=null;
   }else s.dcell=null;
 }
 function drawDeployCircle(T){
-  if(!G.portrait||C.port.tapDeploy)return;for(const s of A.ships)if(s&&s.dcell&&!s.dead)drawDeployCircleOf(s,T)}
+  if(!G.portrait||C.port.tapDeploy||G.classic)return;for(const s of A.ships)if(s&&s.dcell&&!s.dead)drawDeployCircleOf(s,T)}
 function drawDeployCircleOf(s,T){
   const b=s.dcell,k=Math.min(1,(A.T-s.dT)/Math.max(.05,C.port.deployTime)),cx=b.x+SQ/2,cy=b.y+SQ/2,r=SQ*.42;
   ctx.save();
@@ -1426,7 +1445,7 @@ function aiCtl(ai){
 // ----- Shots & collisions -----
 function addShot(o){o.sx=o.x;o.sy=o.y;o.vx=o.speed*Math.cos(rad(o.a));o.vy=o.speed*Math.sin(rad(o.a));o.remove=false;A.shots.push(o)}
 function addEnergy(p){const s=A.ships[p];const was=s.energy||0;s.energy=Math.min(C.hits.big,was+1+(C.underdog.charge||0)*udK(p));
-  if(G.portrait&&p===1){if(was<C.hits.small&&s.energy>=C.hits.small)sfx('MainShipLaser2Charge',.6);else if(was<C.hits.big&&s.energy>=C.hits.big)sfx('MainShipLaser1Charge',.6)}}
+  if(G.portrait&&localHuman(p)){if(was<C.hits.small&&s.energy>=C.hits.small)sfx('MainShipLaser2Charge',.6);else if(was<C.hits.big&&s.energy>=C.hits.big)sfx('MainShipLaser1Charge',.6)}}
 const enemiesOf=p=>[...A.units.filter(u=>u.p!==p&&!u.remove),...A.ships.filter(s=>s.p!==p&&s.active)];
 function collide(){
   for(const sh of A.shots){
@@ -1626,7 +1645,8 @@ function spark(x,y,p){for(let i=0;i<4;i++){const a=rnd()*6.28,v=60+rnd()*80;A.fx
 
 // ----- Main simulation step (30 Hz, like the original) -----
 // two humans (one phone or online): the match only starts once both reactors are down
-const holdMatch=()=>(G.two||!!G.net)&&!(A.mainB[0]&&A.mainB[1]);
+const twoHumans=()=>G.two||G.kb2||!!G.net;
+const holdMatch=()=>twoHumans()&&!(A.mainB[0]&&A.mainB[1]);
 const gameT=()=>A.T-(A.T0||0);   // match clock (starts when the match really starts)
 function step(){
   A=G.A;const hold=holdMatch();
@@ -1636,7 +1656,7 @@ function step(){
   const due=A.ev.filter(e=>e.t<=T);A.ev=A.ev.filter(e=>e.t>T);for(const e of due)e.f();
   if(A.countdown){const both=A.mainB[0]&&A.mainB[1];
     if(both)A.countdown=false;
-    else if(G.two||G.net){if(A.mainB[0]||A.mainB[1]){if(A.count2==null)A.count2=C.deployLate;A.count2-=DT;if(A.count2<=0){A.countdown=false;mustDeploy()}}}   // 2nd player: C.deployLate s
+    else if(twoHumans()){if(A.mainB[0]||A.mainB[1]){if(A.count2==null)A.count2=C.deployLate;A.count2-=DT;if(A.count2<=0){A.countdown=false;mustDeploy()}}}   // 2nd player: C.deployLate s
     else if(G.watch){A.count-=DT;if(A.count<=0){A.countdown=false;mustDeploy()}}}   // against the computer: no deploy timer
   if(!hold)for(const p of [0,1]){const m=drainMult(A.lv[p]||0)/udProd(p);   // power drain slows your own factories; being the underdog speeds them up
     if(T>=A.nextL[p]){produce(LIGHT,p);A.nextL[p]=T+C.lightInterval*m/pace()}
@@ -1822,7 +1842,7 @@ function drawReactorState(b,t,T){
       ctx.restore()}}
 }
 // 0 = nothing, 1 = laser ready, 2 = mega laser ready; remember when it went up so the chargers can blink
-function laserLvl(s){const hits=G.portrait&&s.p===1,v=hits?(s.energy||0):(s.charging?A.T-s.chargeStart:0);
+function laserLvl(s){const hits=G.portrait,v=hits?(s.energy||0):(s.charging?A.T-s.chargeStart:0);
   const L1=hits?C.hits.small:C.ship.laser[0].load,L2=Math.max(L1,hits?C.hits.big:C.ship.laser[1].load);return s.laser?0:v>=L2?2:v>=L1?1:0}
 function trackLaserReady(s){const l=laserLvl(s);if(l>(s.lzLvl||0))s.lzBlink=A.T;s.lzLvl=l}
 // quick blink for ~0.9 s after a laser becomes available: returns 0..1 (1 = flash on)
@@ -1893,7 +1913,7 @@ function drawShipRings(s,t,R,T){
   }
   // laser: segmented arc that flares outwards, one segment per hit needed (portrait) or per second of charge (landscape).
   // Light orange = the laser, saturated orange = the mega laser.
-  const hits=G.portrait&&s.p===1,v=hits?(s.energy||0):(s.charging?A.T-s.chargeStart:0);
+  const hits=G.portrait,v=hits?(s.energy||0):(s.charging?A.T-s.chargeStart:0);
   const L1=hits?C.hits.small:C.ship.laser[0].load,L2=Math.max(L1,hits?C.hits.big:C.ship.laser[1].load);
   const nSeg=Math.max(1,Math.round(L2)),n1=Math.max(1,Math.min(nSeg,Math.round(L1)));
   const b0=-Math.PI*.4,b1=Math.PI*.4,span=b1-b0,sa=span/nSeg,sg=nSeg>30?0:Math.min(.035,sa*.28);
@@ -2019,30 +2039,35 @@ function drawDiamonds(T){
 }
 // bars face their player: 2 players on one phone -> the top (blue) bar is turned round; online guest (whole view turned) -> both
 // ----- on-board hints for each player on this device (turned to face the top player) -----
-const HINT={start:[null,null],moved:[false,false],lz:[{t:-99},{t:-99}],
-  reset(){this.start=[null,null];this.moved=[false,false];this.lz=[{t:-99,used:false,full:false},{t:-99,used:false,full:false}]}};
-function localHuman(p){if(G.watch)return false;if(G.net==='host')return p===1;if(G.net==='guest')return p===0;if(G.two)return true;return p===1&&!(G.ais&&G.ais[1])}
+const HINT={start:[null,null],moved:[false,false],built:[false,false],lz:[{t:-99},{t:-99}],
+  reset(){this.start=[null,null];this.moved=[false,false];this.built=[false,false];this.lz=[{t:-99,used:false,full:false},{t:-99,used:false,full:false}]}};
+function localHuman(p){if(G.watch)return false;if(G.net==='host')return p===1;if(G.net==='guest')return p===0;if(G.two||G.kb2)return true;return p===1&&!(G.ais&&G.ais[1])}
 function hintBox(p,cy,lines,col,alpha){   // text box centred on the board at height cy; the top player's box is turned round
-  const cx=W/2;ctx.save();ctx.translate(cx,cy);if(p===0)ctx.rotate(Math.PI);ctx.globalAlpha=alpha;
+  const cx=W/2;ctx.save();ctx.translate(cx,cy);if(p===0&&!G.kb2)ctx.rotate(Math.PI);ctx.globalAlpha=alpha;
   ctx.font='700 15px Rajdhani,sans-serif';const w=Math.min(W-12,Math.max(...lines.map(l=>ctx.measureText(l).width))+24),h=lines.length*17+9;
   ctx.fillStyle='rgba(0,0,0,.72)';rr(-w/2,-h/2,w,h,8);ctx.fill();ctx.strokeStyle=col;ctx.lineWidth=2;ctx.stroke();
   ctx.textAlign='center';ctx.textBaseline='middle';lines.forEach((l,i)=>{ctx.fillStyle=i===lines.length-1?col:'#fff';ctx.fillText(l,0,-h/2+13+i*17)});
   ctx.restore();ctx.textBaseline='alphabetic'}
 // the strip between a player's reactor zone and the enemy half: where that player's instructions go
 const hintY=p=>{const half=Math.floor(ROWS/2);return F+((p===1?ROWS-half:half-1)+.5)*SQ};
-function drawHints(T){if(!A||A.ending)return;const dk=!isTouch();
+// the keys to name in classic hints: one player (or online) knows both sets; two players each have their own
+const hintKeys=p=>!G.kb2?{mv:'W A S D OR ARROWS',dep:'1, L OR SPACE',las:'~, K OR ENTER'}:p===0?{mv:'W A S D',dep:'1',las:'~'}:{mv:'THE ARROW KEYS',dep:'L',las:'K'};
+function drawHints(T){if(!A||A.ending)return;const dk=!isTouch(),kc=G.classic;
   for(const p of [0,1]){if(!localHuman(p))continue;const s=A.ships[p],t=TEAM[p];if(!s)continue;
     // before deploying: how to move, then how to deploy (over the player's reactor zone)
     if(!A.mainB[p]&&!s.isDeployed&&!s.dead){
       if(!HINT.start[p]&&s.active)HINT.start[p]={x:s.x,y:s.y};
       const st=HINT.start[p];if(st&&Math.hypot(s.x-st.x,s.y-st.y)>SQ*1.2)HINT.moved[p]=true;
       const late=A.count2!=null&&A.countdown?Math.max(0,Math.ceil(A.count2)):null;
-      let L=HINT.moved[p]?['CHOOSE A SPOT AND',dk?'CLICK TO DEPLOY!':'TAP ONCE TO DEPLOY!']
-        :dk?['MOVE THE MOUSE','TO FLY YOUR SHIP']:['HOLD AND DRAG IN THE BOTTOM AREA','TO MOVE YOUR SHIP'];
-      if(late!=null)L=[HINT.moved[p]?(dk?'CHOOSE A SPOT AND CLICK TO DEPLOY!':'CHOOSE A SPOT AND TAP ONCE TO DEPLOY!'):(dk?'MOVE THE MOUSE TO FLY YOUR SHIP':'DRAG IN THE BOTTOM AREA TO MOVE'),late+' SECONDS LEFT'];
+      const K=hintKeys(p);
+      let L=HINT.moved[p]?['CHOOSE A SPOT AND',kc?'PRESS '+K.dep+' TO DEPLOY!':dk?'CLICK TO DEPLOY!':'TAP ONCE TO DEPLOY!']
+        :kc?['MOVE YOUR SHIP WITH',K.mv]:dk?['MOVE THE MOUSE','TO FLY YOUR SHIP']:['HOLD AND DRAG IN THE BOTTOM AREA','TO MOVE YOUR SHIP'];
+      if(late!=null)L=[HINT.moved[p]?(kc?'CHOOSE A SPOT AND PRESS '+K.dep+' TO DEPLOY!':dk?'CHOOSE A SPOT AND CLICK TO DEPLOY!':'CHOOSE A SPOT AND TAP ONCE TO DEPLOY!'):(kc?'MOVE YOUR SHIP WITH '+K.mv:dk?'MOVE THE MOUSE TO FLY YOUR SHIP':'DRAG IN THE BOTTOM AREA TO MOVE'),late+' SECONDS LEFT'];
       hintBox(p,hintY(p),L,late!=null&&late<=5&&Math.sin(T*12)>0?'#ff5040':t.l,.92+.08*Math.sin(T*4))}
     else if(A.countdown&&A.count2!=null&&!A.mainB[1-p]){const late=Math.max(0,Math.ceil(A.count2));   // you're down, the other player isn't yet
       hintBox(p,hintY(p),['WAITING FOR '+TEAM[1-p].n,late+' SECONDS LEFT'],t.l,.9)}
+    else if(kc&&A.mainB[p]&&!HINT.built[p]&&!holdMatch()&&A.T-Math.max(A.deployT[p]||0,A.T0||0)<12&&(s.energy||0)<C.hits.big){   // classic: how to build
+      const K=hintKeys(p);hintBox(p,hintY(p),['FLY OVER A BLUEPRINT AND','PRESS '+K.dep+' TO BUILD'],t.l,.85)}
     // mega laser charged: flash 3 times; until it has been used once, again every 5 s
     const H=HINT.lz[p],full=s.isDeployed&&!s.dead&&(s.energy||0)>=C.hits.big;
     if(full&&!H.full){H.full=true;H.t=A.T;H.first=!H.used}
@@ -2050,7 +2075,7 @@ function drawHints(T){if(!A||A.ending)return;const dk=!isTouch();
     if(full&&H.first&&A.T-H.t>1.8+5)H.t=A.T;
     const d=A.T-H.t;
     if(full&&d>=0&&d<1.8&&Math.floor(d/.3)%2===0){const cy=hintY(p);
-      hintBox(p,cy,H.first?['LASER FULLY CHARGED',dk?'CLICK TO USE':'LIFT FINGER TO USE']:['LASER FULLY CHARGED'],'#ff6a5a',1)}
+      hintBox(p,cy,H.first?['LASER FULLY CHARGED',kc?'PRESS '+hintKeys(p).las+' TO USE':dk?'CLICK TO USE':'LIFT FINGER TO USE']:['LASER FULLY CHARGED'],'#ff6a5a',1)}
   }}
 const H_Y1=()=>H-F-(isTouch()?34:30);
 function drawBarO(p,T){const turn=(G.two&&p===0)||(G.net==='guest');if(!turn)return drawBar(p,T);
@@ -2076,11 +2101,11 @@ function drawBar(p,T){
   ctx.save();ctx.fillStyle=metalPat||'#777';rr(BW/2-122,6,244,36,4);ctx.fill();ctx.restore();
   ctx.fillStyle='rgba(0,0,0,.25)';rr(BW/2-122,6,244,36,4);ctx.fill();
   const sc=A.scores[p];
-  for(let k=0;k<8;k++){const cx=BW/2-105+15+k*30,f=Math.max(0,Math.min(1,(sc-k*C.cost)/C.cost));
+  for(let k=0;k<8;k++){const cx=BW/2-105+k*30,f=Math.max(0,Math.min(1,(sc-k*C.cost)/C.cost));
     drawDiamond(cx,24,9,1,'#1b1f24');
     if(f>0){ctx.save();ctx.beginPath();ctx.rect(cx-10,24+13-26*f,20,26*f);ctx.clip();glow(t.c,f>=1?10:0);drawDiamond(cx,24,9,1,f>=1?'#e8fbff':t.l);noGlow();ctx.restore()}}
   // laser charger
-  const s=A.ships[p],hits=G.portrait&&p===1,lx=BW-218;
+  const s=A.ships[p],hits=G.portrait,lx=BW-218;
   const ct=hits?(s.energy||0):(s.charging?A.T-s.chargeStart:0),L1=hits?C.hits.small:C.ship.laser[0].load,L2=hits?C.hits.big:C.ship.laser[1].load;
   ctx.fillStyle='rgba(255,255,255,.06)';rr(lx,12,150,24,4);ctx.fill();
   const k1=Math.min(1,ct/L1),k2=Math.max(0,Math.min(1,(ct-L1)/Math.max(.01,L2-L1)));
@@ -2091,8 +2116,9 @@ function drawBar(p,T){
   ctx.fillStyle='rgba(220,240,255,.55)';ctx.font='700 11px Rajdhani,sans-serif';ctx.textAlign='left';
   let lab;
   if(G.watch)lab=TEAM[p].n+' · CPU '+(G.ais[p]?G.ais[p].lvl+' · '+G.ais[p].strat:'');
-  else if(G.lastVsCPU)lab=p===0?'CPU · '+(G.ai?G.ai.lvl:''):(isTouch()?'YOU':'YOU  move: WASD/arrows · fire ~/K · deploy 1/L');
-  else lab=isTouch()?TEAM[p].n:(p===0?'BLUE  W A S D · fire ~ · deploy 1':'RED  arrows · fire K · deploy L');
+  else if(G.lastVsCPU)lab=p===0?'CPU · '+(G.ai?G.ai.lvl:''):(G.classic?'YOU · P / Esc: pause':'YOU');
+  else if(G.net)lab=TEAM[p].n+(localHuman(p)?' · YOU':'');
+  else lab=G.classic?(p===0?'BLUE · W A S D · deploy 1 · laser ~':'RED · arrows · deploy L · laser K'):TEAM[p].n;
   ctx.fillText(lab,lx-2,p===0?45:9);
   ctx.restore();
 }
@@ -2109,7 +2135,7 @@ function drawCountdown(T){
     const y0=p===0?F+bk:ly,y1=p===0?ly:H-F-bk;
     ctx.save();ctx.strokeStyle=t.c;ctx.lineWidth=2;ctx.setLineDash([10,7]);ctx.lineDashOffset=-T*30;ctx.strokeRect(SQ+1,y0+1,W-2*SQ-2,y1-y0-2);ctx.restore();
     const lx=SQ+6,lyy=ly+(p===0?-6:15);ctx.save();ctx.fillStyle=t.c;ctx.font='700 13px Rajdhani,sans-serif';
-    if(p===0||G.net==='guest'){const cx=lx+40,cy=lyy-4;ctx.translate(cx,cy);ctx.rotate(Math.PI);ctx.translate(-cx,-cy)}   // faces its player
+    if((p===0&&!G.classic)||G.net==='guest'){const cx=lx+40,cy=lyy-4;ctx.translate(cx,cy);ctx.rotate(Math.PI);ctx.translate(-cx,-cy)}   // faces its player
     ctx.textAlign='left';ctx.fillText('REACTOR ZONE',lx,lyy);ctx.restore();
   }
 }
@@ -2148,9 +2174,9 @@ function drawFrames(T){
   if(A.melt){ctx.strokeStyle=`rgba(255,40,40,${.35+.25*Math.sin(T*4)})`;ctx.lineWidth=6;ctx.strokeRect(3,y0+3,W-6,h-6)}
   if(A.frame){const q=(A.T-A.frame.t)/.6;if(q<1){ctx.strokeStyle=`rgba(${A.frame.c},${.85*(1-q)})`;ctx.lineWidth=10;ctx.strokeRect(5,y0+5,W-10,h-10)}}
   // match clock: counts down to the meltdown
-  const ck=clockState();if(ck&&!A.ending&&!G.portrait){ctx.textAlign='right';ctx.globalAlpha=ck.pulse?.7+.3*Math.sin(T*6):ck.label?1:.5;ctx.fillStyle=ck.col;
+  const ck=clockState();if(ck&&!A.ending&&(!G.portrait||G.classic))upright(W-26,y0+h/2-2,()=>{ctx.textAlign='right';ctx.globalAlpha=ck.pulse?.7+.3*Math.sin(T*6):ck.label?1:.5;ctx.fillStyle=ck.col;
     if(ck.label){ctx.font='700 11px Rajdhani,sans-serif';ctx.fillText(ck.label,W-8,y0+h/2-12)}
-    ctx.font='700 15px Rajdhani,sans-serif';ctx.fillText(ck.txt,W-8,y0+h/2+5);ctx.globalAlpha=1}
+    ctx.font='700 15px Rajdhani,sans-serif';ctx.fillText(ck.txt,W-8,y0+h/2+5);ctx.globalAlpha=1});
   if(A.banner){const k=A.T-A.banner.t;if(k<3.2){const a=Math.min(1,k*4,(3.2-k)*2);ctx.globalAlpha=a;ctx.textAlign='center';
     ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(0,y0+h/2-48,W,96);
     ctx.font='700 56px Rajdhani,sans-serif';ctx.fillStyle=A.banner.c||'#ff4a3a';ctx.fillText(A.banner.txt,W/2,y0+h/2+8);
@@ -2235,16 +2261,26 @@ function drawMenuUI(T){
     button('watch',cx-150,534,300,48,'WATCH CPU vs CPU',startWatch);
     return;
   }
-  button('m1',cx-206,380,200,46,'VS COMPUTER',()=>{G.vsCPU=true;saveSet()},G.vsCPU);
-  button('m2',cx+6,380,200,46,'2 PLAYERS',()=>{G.vsCPU=false;saveSet()},!G.vsCPU);
-  if(G.vsCPU)['EASY','NORMAL','HARD'].forEach((d,i)=>button('d'+i,cx-206+i*139,434,134,44,d,()=>{G.diff=d;saveSet()},G.diff===d));
-  else{ctx.font='700 14px Rajdhani,sans-serif';ctx.fillText('BLUE: W A S D · fire ~ · deploy 1        RED: arrows · fire K · deploy L',cx,460)}
-  row.forEach(([id,l,f],i)=>button(id,cx-206+i*104,488,100,44,l,f));
+  // desktop: the mode on the left, online / watch on the right, the match setup below START
+  const cl=curStyle()==='classic';
+  ctx.fillStyle='rgba(232,181,74,.8)';ctx.font='700 13px Rajdhani,sans-serif';ctx.textAlign='center';
+  ctx.fillText('MODE',140,252);ctx.fillText('MORE WAYS TO PLAY',660,252);
+  button('sc',40,262,200,46,'CLASSIC DESKTOP',()=>setStyle('classic'),cl);
+  button('st',40,314,200,46,'NEW TOUCH',()=>setStyle('touch'),!cl);
+  button('online',560,262,200,46,'PLAY ONLINE',openOnline);
+  button('watch',560,314,200,46,'WATCH CPU',startWatch);
+  if(cl){button('m1',cx-206,384,200,46,'VS COMPUTER',()=>{G.vsCPU=true;saveSet()},G.vsCPU);
+    button('m2',cx+6,384,200,46,'2 PLAYERS',()=>{G.vsCPU=false;saveSet()},!G.vsCPU)}
+  else{G.vsCPU=true;button('m1',cx-206,384,412,46,'VS COMPUTER',()=>{},true)}
+  ctx.fillStyle='#e8b54a';ctx.textAlign='center';
+  if(G.vsCPU)['EASY','NORMAL','HARD'].forEach((d,i)=>button('d'+i,cx-206+i*139,436,134,44,d,()=>{G.diff=d;saveSet()},G.diff===d));
+  else{ctx.font='700 14px Rajdhani,sans-serif';ctx.fillText('BLUE (top): W A S D · deploy 1 · laser ~        RED (bottom): arrows · deploy L · laser K',cx,462)}
+  row.forEach(([id,l,f],i)=>button(id,cx-206+i*104,490,100,44,l,f));
   ctx.fillStyle='#e8b54a';ctx.font='700 15px Rajdhani,sans-serif';
-  button('watch',cx+218,488,150,44,'WATCH CPU',startWatch);
-  ctx.fillText('SPACE or click START to play  ·  O: parameters',cx,556);
+  ctx.fillText('SPACE or click START to play  ·  O: parameters',cx,560);
   ctx.fillStyle='rgba(232,181,74,.75)';ctx.font='600 13px Rajdhani,sans-serif';
-  ctx.fillText(G.vsCPU?'You are RED (bottom). Move: WASD or arrows · fire: ~ or K · deploy: 1 or L':'2 players, one keyboard',cx,578);
+  ctx.fillText(cl?(G.vsCPU?'You are RED. Move: WASD / arrows · deploy & build: Space, 1 or L · laser: Enter, ~ or K · pause: P / Esc':'Two players, one keyboard · the match starts when both reactors are down')
+    :'Upright board, mouse play: move to fly · hover to build · click: laser · right click: pause',cx,582);
 }
 function drawPauseP(){
   const y=Math.max(20,(UIH-470)/2);
@@ -2264,14 +2300,13 @@ function drawPause(T){
   ctx.save();rr(160,36,480,420,12);ctx.fillStyle='rgba(12,15,20,.96)';ctx.fill();ctx.strokeStyle='#e8b54a';ctx.lineWidth=2;ctx.stroke();
   ctx.fillStyle='#e8b54a';ctx.font='34px "Black Ops One",sans-serif';ctx.textAlign='center';ctx.fillText('PAUSED',400,82);ctx.restore();
   button('resume',184,100,432,70,'RESUME',resumeGame);
-  button('restart',184,180,212,60,'RESTART',startGame);
-  button('mainmenu',404,180,212,60,'MAIN MENU',()=>{G.paused=false;gameOver(-1)});
-  button('qsnap',184,250,212,60,'SNAP: '+(C.move.snap?'ON':'OFF'),()=>{C.move.snap=!C.move.snap;saveParams()},C.move.snap);
-  button('qauto',404,250,212,60,'AUTO FIRE: '+(C.opt.autofire?'ON':'OFF'),()=>setAuto(!C.opt.autofire),C.opt.autofire);
+  if(!G.net)button('restart',184,180,212,60,'RESTART',startGame);
+  button('mainmenu',G.net?184:404,180,G.net?432:212,60,G.net?'LEAVE MATCH':'MAIN MENU',()=>{if(G.net==='guest'){netLeave('');return}G.paused=false;gameOver(-1)});
+  button('qsnap',184,250,432,60,'SNAP TO SQUARES: '+(C.move.snap?'ON':'OFF'),()=>{C.move.snap=!C.move.snap;saveParams()},C.move.snap);
   [['phelp','HELP',()=>showPages(['help1','help2','help3'])],['pparams','PARAMETERS',()=>openParams()],['pvol','VOLUME',()=>openParams('sound')]]
     .forEach(([id,l,f],i)=>button(id,184+i*147,320,138,60,l,f));
   ctx.fillStyle='#8a9';ctx.font='600 14px Rajdhani,sans-serif';ctx.textAlign='center';
-  ctx.fillText(isTouch()?'tap RESUME to keep playing':'P / SPACE resume  ·  M restart  ·  S sound  ·  O parameters',400,420);
+  ctx.fillText(isTouch()?'tap RESUME to keep playing':'P / Esc / SPACE resume  ·  M restart  ·  S sound  ·  O parameters',400,420);
 }
 function drawOverlay(){
   const k=G.overlay[G.page],im=IMG[k];
@@ -2387,14 +2422,14 @@ const TABS=[
   {k:'look.mother',l:'Mothership width',u:'squares',min:.4,max:3,st:.05,h:'Hit area grows and shrinks with it. Can be changed during a game.'},
   {k:'look.light',l:'Light ship width',u:'squares',min:.2,max:2,st:.02,h:'At level 1; levels 2 and 3 are 15% and 30% bigger.'},
   {k:'look.heavy',l:'Heavy ship width',u:'squares',min:.3,max:2.5,st:.02,h:'At level 1; levels 2 and 3 are 15% and 30% bigger.'},
-  {h3:'Grid'},
+  {h3:'Classic desktop board'},
   {k:'grid.cols',l:'Columns',min:6,max:30,st:1,grid:1},{k:'grid.rows',l:'Rows',min:5,max:20,st:1,grid:1},
-  {k:'grid.hud',l:'Info bar height',u:'px',min:28,max:60,st:1,grid:1,h:'Thinner bars leave more room for the squares.'},
+  {k:'grid.hud',l:'Info bar height (at 16 columns)',u:'px',min:28,max:60,st:1,grid:1,h:'The bar scales with the board width so it never looks stretched. Thinner bars leave more room for the squares.'},
   {note:'The screen is sized to the grid, so every square is as big as your screen allows. Fewer columns or rows = bigger squares; ship sizes above are measured in squares, so they grow with them.'}]},
  {id:'portrait',name:'Portrait mode',items:[
   {note:'Hold your phone upright when you start a game to play with one finger: drag to move, tap to act. Your ship fires on its own, and every hit charges the laser.'},
   {k:'port.ctrl',l:'Movement control',t:'sel',o:[['trackpad','Trackpad – the ship copies your thumb movement'],['joystick','Joystick (uses the Controls tab settings)']]},
-  {k:'mouse.sens',l:'Mouse sensitivity (desktop)',u:'×',min:.2,max:4,st:.05,h:'How far the ship moves for a given mouse movement.'},
+  {k:'mouse.sens',l:'Mouse sensitivity (desktop)',u:'×',min:.2,max:4,st:.05,h:'How far the ship moves for a given mouse movement.'},{k:'mouse.smooth',l:'Mouse smoothing (desktop)',u:'s',min:0,max:.3,st:.01,h:'How long the ship takes to catch up with the mouse. 0 = it sticks to the mouse exactly.'},
   {k:'port.deployTime',l:'Hover time to build',u:'s',min:.3,max:8,st:.1,h:'How long the white circle takes to fill while you hover a blueprint or one of your buildings.'},
   {k:'port.fireOn',l:'Fire a charged laser by',t:'sel',o:[['release','Lifting your finger'],['tap','Tapping']]},
   {k:'port.tapDeploy',l:'Build with a tap instead',t:'bool',h:'Tap on a blueprint to build; the laser gets its own button.'},
@@ -2587,6 +2622,7 @@ let last=performance.now(),acc=0;
 // streams snapshots ~15 times a second; the guest (BLUE) sends its finger input and draws the snapshots, its view turned
 // so that its own base is at the bottom. Sounds and effects are replayed on the guest.
 const NET={ws:null,role:null,code:null,sq:[],sentFx:new WeakSet(),sendT:0,inT:0,snaps:[],myC:null,ids:0,ping:0};
+const styleName=st=>st==='classic'?'CLASSIC DESKTOP':'NEW TOUCH';
 const DEFAULT_SERVER='wss://deploygil.onrender.com';
 function netServer(){const q=new URLSearchParams(location.search).get('server');if(q)return q;
   try{const s=localStorage.getItem('deploy-server');if(s)return s}catch(e){}
@@ -2612,17 +2648,23 @@ function netCreate(){netConnect(()=>netRaw({t:'create'}))}
 function netJoin(code){code=String(code||oEl('oJoinCode').value).toUpperCase().trim();if(code.length!==4){oStatus('Type the 4-letter code');return}netConnect(()=>netRaw({t:'join',code}))}
 function inviteLink(){const u=new URL(location.href);u.search='';u.searchParams.set('room',NET.code);if(!/onrender\.com$/.test(location.hostname))u.searchParams.set('server',oEl('oServer').value.trim()||netServer());return u.toString()}
 function netOnMsg(m){
-  if(m.t==='created'){NET.role='host';NET.code=m.code;oEl('oRoom').hidden=false;oEl('oCode').textContent=m.code;oStatus('Waiting for the other player…');return}
-  if(m.t==='joined'){NET.role='guest';NET.code=m.code;oStatus('Joined '+m.code+' – the host starts the match…');return}
+  if(m.t==='created'){NET.role='host';NET.code=m.code;oEl('oRoom').hidden=false;oEl('oCode').textContent=m.code;oStatus('Waiting for the other player ('+styleName(curStyle())+' – they must use the same mode)…');return}
+  if(m.t==='joined'){NET.role='guest';NET.code=m.code;oStatus('Joined '+m.code+' – the host starts the match…');netSend({k:'hi',style:curStyle()});return}
   if(m.t==='err'){oStatus(m.m);return}
-  if(m.t==='peer'){NET.bT=0;NET.ids=0;oStatus('Player joined – starting!');oEl('online').hidden=true;G.net='host';G.vsCPU=false;G.victory=-1;startFromMenu();return}
-  if(m.t==='left'){netLeave('The other player left');return}
+  if(m.t==='peer'){oStatus('Player joined – checking the mode…');return}   // the match starts on the guest's hello (same mode only)
+  if(m.t==='left'){if(NET.role==='host'&&G.mode==='menu'&&!G.net){oStatus(NET.why||'The other player left – still waiting…');NET.why=null;return}   // keep the room open
+    netLeave('The other player left');return}
   if(m.t!=='relay')return;const d=m.d;
   if(NET.role==='host'){
+    if(d.k==='hi'){if(G.mode!=='menu')return;
+      if(d.style!==curStyle()){netSend({k:'no',style:curStyle()});NET.why=('The other player is on '+styleName(d.style)+' – you can only play '+styleName(curStyle())+' against '+styleName(curStyle())+'. Still waiting…');oStatus(NET.why);return}
+      NET.bT=0;NET.ids=0;oStatus('Player joined – starting!');oEl('online').hidden=true;G.net='host';G.vsCPU=false;G.victory=-1;startFromMenu();return}
+    if(d.k==='k'){const o=NET.kin||{dn:0,ln:0};NET.kin={x:-(d.x||0),y:-(d.y||0),dn:o.dn,ln:o.ln,tdn:d.dn,tln:d.ln};return}   // classic guest keys (its view is turned)
     if(d.k==='i'){const t=TOUCH0;t.tdx+=d.dx||0;t.tdy+=d.dy||0;if(d.tap)t.ptap=true;if(d.rel)t.prel=true;if(d.las)t.plaser=true;t.joyId=d.on?'net':null}
     else if(d.k==='pause'){if(G.mode==='play'){if(d.on)G.paused=true;else{G.paused=false;held.clear()}}}
     return}
   // guest
+  if(d.k==='no'){netClose();oStatus('That match is '+styleName(d.style)+'. Switch to '+styleName(d.style)+' in the menu to join it.');return}
   if(d.k==='init'){NET.myC=NET.myC||JSON.stringify(C);for(const k in d.C)C[k]=d.C[k];NET.grid=[d.rows,d.cols,d.f];
     oEl('online').hidden=true;G.net='guest';G.vsCPU=false;G.victory=-1;NET.snaps=[];startFromMenu()}
   else if(d.k==='s'){NET.snaps.push({at:performance.now(),d});if(NET.snaps.length>3)NET.snaps.shift();for(const q of d.sq||[])sfx(q[0],q[1])}
@@ -2660,7 +2702,10 @@ function netHostFrame(dt){NET.sendT-=dt;if(NET.sendT>0||!G.A)return;NET.sendT=1/
   netSend(snapshot())}
 // --- guest: input + drawing the snapshots ---
 function netGuestFrame(dt){
-  NET.inT-=dt;if(NET.inT<=0){NET.inT=1/30;const t=TOUCH;   // the guest's view is turned, so its finger moves are mirrored
+  NET.inT-=dt;if(NET.inT<=0&&G.classic){NET.inT=1/30;const c=humanCtl(0);pressed=[];   // classic: send the keys when they change
+    if(c.deploy&&!NET.pd)NET.dn=(NET.dn||0)+1;if(c.fire&&!NET.pl)NET.ln=(NET.ln||0)+1;NET.pd=c.deploy;NET.pl=c.fire;   // presses are counted, so none get lost
+    const k=[c.x,c.y,NET.dn,NET.ln].join();if(k!==NET.lastK){NET.lastK=k;netSend({k:'k',x:c.x,y:c.y,dn:NET.dn||0,ln:NET.ln||0})}}
+  else if(NET.inT<=0){NET.inT=1/30;const t=TOUCH;   // the guest's view is turned, so its finger moves are mirrored
     if(t.tdx||t.tdy||t.ptap||t.prel||t.plaser||(t.joyId!==null)!==NET.wasOn){netSend({k:'i',dx:-t.tdx,dy:-t.tdy,tap:t.ptap,rel:t.prel,las:t.plaser,on:t.joyId!==null});NET.wasOn=t.joyId!==null}
     t.tdx=t.tdy=0;t.ptap=t.prel=t.plaser=false}
   const n=NET.snaps.length;if(!n)return;const S1=NET.snaps[n-1],S0=n>1?NET.snaps[n-2]:S1,d=S1.d;
@@ -2696,16 +2741,19 @@ function frameBody(now){
   G.btns=[];
   updateTopTimer();
   if(G.net==='guest'){if(G.mode==='play')netGuestFrame(dt)}
-  else if(G.mode==='play'&&!G.paused&&!G.overlay&&!G.paramsOpen){acc+=dt*(G.watch?G.speed:1);while(acc>=DT){step();acc-=DT}updateWatchInfo()}
+  else if(G.mode==='play'&&!G.paused&&!G.overlay&&!G.paramsOpen){acc+=dt*(G.watch?G.speed:1);while(acc>=DT){for(const s of G.A.ships)if(s){s.ox=s.x;s.oy=s.y}step();acc-=DT}updateWatchInfo()}
   else{acc=0;pressed=[];for(const t of TOUCHES)t.fireTap=t.deployTap=t.ptap=t.prel=t.plaser=false}
   if(G.net==='host'&&G.mode==='play')netHostFrame(dt);
   if(G.curtainAnim){const c=G.curtainAnim;c.t+=dt/1.2;const k=Math.min(1,c.t),e=k<.5?2*k*k:1-(-2*k+2)**2/2;G.curtain=c.from+(c.to-c.from)*e;
     if(k>=1){G.curtainAnim=null;
       if(G.mode==='opening'){G.victory=-1;startGame()}
-      else if(G.mode==='closing'){if(G.net)netLeave(null);G.mode='menu';G.A=null;G.watch=false;document.body.classList.remove('watching');PLAYING=false;G.two=false;document.body.classList.remove('playing','two','fingers');FINGERS=0;applyGrid();if(!SND.music&&!SND.want)music('MenuMusic',true)}}}
+      else if(G.mode==='closing'){if(G.net)netLeave(null);G.mode='menu';G.A=null;G.watch=false;document.body.classList.remove('watching');PLAYING=false;G.two=G.kb2=false;document.body.classList.remove('playing','two','fingers');FINGERS=0;applyGrid();if(!SND.music&&!SND.want)music('MenuMusic',true)}}}
   ctx.setTransform(S,0,0,S,0,0);
   ctx.clearRect(0,0,W,H);
-  if(G.A){A=G.A;if(G.net==='guest'){ctx.save();ctx.translate(W,H);ctx.rotate(Math.PI);drawArena(G.A.T);ctx.restore()}else drawArena(G.A.T)}else{ctx.fillStyle='#000';ctx.fillRect(0,0,W,H)}
+  if(G.A){A=G.A;if(G.net==='guest'){ctx.save();ctx.translate(W,H);ctx.rotate(Math.PI);drawArena(G.A.T);ctx.restore()}
+    else{const run=G.mode==='play'&&!G.paused&&!G.overlay&&!G.paramsOpen,k=Math.min(1,acc/DT),keep=[];
+      if(run)for(const s of G.A.ships)if(s&&s.ox!=null&&Math.hypot(s.x-s.ox,s.y-s.oy)<SQ*2){keep.push([s,s.x,s.y]);s.x=s.ox+(s.x-s.ox)*k;s.y=s.oy+(s.y-s.oy)*k}
+      try{drawArena(G.A.T)}finally{for(const [s,x,y] of keep){s.x=x;s.y=y}}}}else{ctx.fillStyle='#000';ctx.fillRect(0,0,W,H)}
   if(G.mode!=='play'){
     drawCurtains(G.curtain,T);
     ui(()=>{drawReactorButton(T,G.mode==='menu'?1:G.mode==='opening'?Math.max(0,1-G.curtain*3):(G.curtain<.05?1:0));
